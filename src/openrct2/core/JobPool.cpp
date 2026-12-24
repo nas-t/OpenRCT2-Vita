@@ -19,7 +19,12 @@ JobPool::TaskData::TaskData(std::function<void()> workFn, std::function<void()> 
 
 JobPool::JobPool(size_t maxThreads)
 {
+#ifdef __vita__
+    // The C++ library does not know the number of cores. Applications may use three of four.
+    maxThreads = std::min<size_t>(maxThreads, 3);
+#else
     maxThreads = std::min<size_t>(maxThreads, std::max(1u, std::thread::hardware_concurrency()));
+#endif
     for (size_t n = 0; n < maxThreads; n++)
     {
         _threads.emplace_back(&JobPool::ProcessQueue, this);

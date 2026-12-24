@@ -67,6 +67,11 @@ namespace OpenRCT2::File
 
     bool Move(u8string_view srcPath, u8string_view dstPath)
     {
+#ifdef __vita__
+        // The system does not replace an existing file.
+        if (Exists(srcPath))
+            Delete(dstPath);
+#endif
         std::error_code ec;
         fs::rename(fs::u8path(srcPath), fs::u8path(dstPath), ec);
         return ec.value() == 0;

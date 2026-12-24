@@ -17,6 +17,10 @@
 #include <openrct2-ui/UiContext.h>
 #include <openrct2-ui/input/MouseInput.h>
 #include <openrct2-ui/input/ShortcutManager.h>
+#ifdef __vita__
+    #include "VitaInput.h"
+#endif
+
 #include <openrct2-ui/interface/Chat.h>
 #include <openrct2-ui/interface/InGameConsole.h>
 #include <openrct2-ui/interface/Window.h>
@@ -143,6 +147,11 @@ void InputManager::processAnalogueInput()
 
     if (!ContextHasFocus())
         return;
+
+#ifdef __vita__
+    _analogueScroll = VitaInput::TakeScroll();
+    return;
+#endif
 
     const int32_t deadzone = Config::Get().general.gamepadDeadzone;
     const float sensitivity = Config::Get().general.gamepadSensitivity;

@@ -30,6 +30,9 @@ namespace OpenRCT2::Ui
         TextInputSession* Start(u8string& buffer, size_t maxLength);
         void Stop();
         void HandleMessage(const SDL_Event* e);
+#ifdef __vita__
+        void PollKeyboard();
+#endif
 
     private:
         void CaretMoveToStart();

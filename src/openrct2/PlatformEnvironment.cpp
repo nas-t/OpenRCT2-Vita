@@ -24,6 +24,13 @@
 #include <optional>
 #include <unordered_map>
 
+#ifdef __vita__
+    #include "platform/VitaPack.h"
+
+    #include <psp2/io/dirent.h>
+    #include <psp2/io/stat.h>
+#endif
+
 using namespace OpenRCT2;
 
 static constexpr const char* kDirectoryNamesRCT2[] = {
@@ -165,6 +172,46 @@ private:
         return _listings.emplace(directory, readListing(directory)).first->second;
     }
 
+#ifdef __vita__
+    // std::filesystem queries every single file for its type, which takes minutes here.
+    static bool readDirectory(Listing& listing, const u8string& directory, int32_t depth)
+    {
+        const auto handle = sceIoDopen(directory.c_str());
+        if (handle < 0)
+            return false;
+
+        std::vector<u8string> children;
+        SceIoDirent child{};
+        while (sceIoDread(handle, &child) > 0)
+        {
+            auto path = Path::Combine(directory, child.d_name);
+            if (SCE_S_ISDIR(child.d_stat.st_mode))
+            {
+                children.push_back(std::move(path));
+                continue;
+            }
+            VitaPack::CheckSize(path, child.d_stat.st_size);
+            // Same preference as below
+            auto entry = Entry{ std::move(path), depth };
+            auto [entryIt, inserted] = listing.try_emplace(toLowerAscii(child.d_name), entry);
+            if (!inserted && depth < entryIt->second.depth)
+                entryIt->second = std::move(entry);
+        }
+        sceIoDclose(handle);
+
+        for (const auto& path : children)
+            readDirectory(listing, path, depth + 1);
+        return true;
+    }
+
+    static std::optional<Listing> readListing(const u8string& directory)
+    {
+        Listing listing;
+        if (!readDirectory(listing, directory, 0))
+            return std::nullopt;
+        return listing;
+    }
+#else
     static std::optional<Listing> readListing(const u8string& directory)
     {
         std::error_code ec;
@@ -196,6 +243,7 @@ private:
         }
         return listing;
     }
+#endif
 };
 
 class PlatformEnvironment final : public IPlatformEnvironment

@@ -65,6 +65,7 @@
 #include "park/ParkFile.h"
 #include "platform/Crash.h"
 #include "platform/Platform.h"
+#include "platform/VitaStats.h"
 #include "profiling/Profiling.h"
 #include "rct2/RCT2.h"
 #include "ride/TrackDesignRepository.h"
@@ -87,6 +88,10 @@
 #include <future>
 #include <memory>
 #include <string>
+
+#ifdef __vita__
+    #include <psp2/kernel/processmgr.h>
+#endif
 
 using namespace OpenRCT2;
 using namespace OpenRCT2::Ui;
@@ -653,6 +658,11 @@ namespace OpenRCT2
                 return;
 
             _forcedUpdateTimer.Restart();
+
+#ifdef __vita__
+            // Nobody presses a button while the game is loading, but it must not be suspended.
+            sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
+#endif
 
             auto intent = Intent(INTENT_ACTION_PROGRESS_SET);
             intent.PutExtra(INTENT_EXTRA_PROGRESS_OFFSET, currentProgress);
@@ -1329,17 +1339,31 @@ namespace OpenRCT2
                 return;
             }
 
+#ifdef __vita__
+            const auto ticksStart = Platform::GetTicks();
+#endif
             while (_ticksAccumulator >= kGameUpdateTimeMS)
             {
                 Tick();
 
                 _ticksAccumulator -= kGameUpdateTimeMS;
+#ifdef __vita__
+                // Parks that are too large for full speed: catching up on up to four updates per frame only
+                // makes the picture stutter more, so let the game run a little slower instead.
+                if (Platform::GetTicks() - ticksStart >= 50)
+                {
+                    _ticksAccumulator = std::min(_ticksAccumulator, kGameUpdateTimeMS * 0.99f);
+                }
+#endif
             }
 
             _backgroundWorker.dispatchCompleted();
 
             ContextHandleInput();
-            WindowUpdateAll();
+            {
+                VITA_MEASURE(windows);
+                WindowUpdateAll();
+            }
 
             if (ShouldDraw())
             {
@@ -1374,7 +1398,10 @@ namespace OpenRCT2
             _backgroundWorker.dispatchCompleted();
 
             ContextHandleInput();
-            WindowUpdateAll();
+            {
+                VITA_MEASURE(windows);
+                WindowUpdateAll();
+            }
 
             if (shouldDraw)
             {
@@ -1388,6 +1415,7 @@ namespace OpenRCT2
         void Draw()
         {
             PROFILED_FUNCTION();
+            VITA_MEASURE(paint);
 
             _drawingEngine->BeginDraw();
             _painter->Paint(*_drawingEngine);
@@ -1397,6 +1425,7 @@ namespace OpenRCT2
         void Tick()
         {
             PROFILED_FUNCTION();
+            VITA_MEASURE(tick);
 
             // TODO: This variable has been never "variable" in time, some code expects
             // this to be 40Hz (25 ms). Refactor this once the UI is decoupled.

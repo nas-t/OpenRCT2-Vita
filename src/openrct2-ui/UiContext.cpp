@@ -48,6 +48,11 @@
 #include <openrct2/ui/WindowManager.h>
 #include <vector>
 
+#ifdef __vita__
+    #include "input/VitaInput.h"
+    #include "input/VitaKeyboard.h"
+#endif
+
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
     #include <emscripten/html5.h>
@@ -284,11 +289,18 @@ public:
 
     void SetCursorVisible(bool value) override
     {
+#ifdef __vita__
+        VitaInput::SetCursorEnabled(value);
+#else
         SDL_ShowCursor(value ? SDL_ENABLE : SDL_DISABLE);
+#endif
     }
 
     ScreenCoordsXY GetCursorPosition() override
     {
+#ifdef __vita__
+        return VitaInput::GetCursorPosition();
+#endif
         ScreenCoordsXY cursorPosition;
         SDL_GetMouseState(&cursorPosition.x, &cursorPosition.y);
         return cursorPosition;
@@ -296,7 +308,11 @@ public:
 
     void SetCursorPosition(const ScreenCoordsXY& cursorPosition) override
     {
+#ifdef __vita__
+        VitaInput::SetCursorPosition(cursorPosition);
+#else
         SDL_WarpMouseInWindow(nullptr, cursorPosition.x, cursorPosition.y);
+#endif
     }
 
     void SetCursorTrap(bool value) override
@@ -353,9 +369,32 @@ public:
         _cursorState.right &= ~CURSOR_CHANGED;
         _cursorState.old = 0;
 
+#ifdef __vita__
+        const bool keyboardOpen = VitaKeyboard::IsOpen();
+        VitaInput::Poll(!keyboardOpen);
+        _textComposition.PollKeyboard();
+#endif
+
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
+#ifdef __vita__
+            const bool isFinger = e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION;
+            if (((isFinger || e.type == SDL_MULTIGESTURE) && keyboardOpen)
+                || (isFinger && VitaInput::IsRearTouch(e.tfinger.touchId))
+                || (e.type == SDL_MULTIGESTURE && VitaInput::IsRearTouch(e.mgesture.touchId))
+                || (e.type == SDL_MOUSEMOTION && e.motion.which == SDL_TOUCH_MOUSEID))
+            {
+                continue;
+            }
+            if (isFinger)
+            {
+                VitaInput::OnTouch({ static_cast<int32_t>(e.tfinger.x * 960), static_cast<int32_t>(e.tfinger.y * 544) });
+                // A finger appears at a new place without having moved there.
+                _cursorState.position = { static_cast<int32_t>(e.tfinger.x * _width),
+                                          static_cast<int32_t>(e.tfinger.y * _height) };
+            }
+#endif
             switch (e.type)
             {
                 case SDL_QUIT:
@@ -799,9 +838,14 @@ private:
         int32_t height = 0;
         emscripten_get_canvas_element_size("!canvas", &width, &height);
 #else
+    #ifdef __vita__
+        int32_t width = 960;
+        int32_t height = 544;
+    #else
         // Get saved window size
         int32_t width = Config::Get().general.windowWidth;
         int32_t height = Config::Get().general.windowHeight;
+    #endif
 #endif
 
         // Set defaults if size is invalid

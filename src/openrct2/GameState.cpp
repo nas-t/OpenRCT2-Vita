@@ -7,6 +7,7 @@
  * OpenRCT2 is licensed under the GNU General Public License version 3.
  *****************************************************************************/
 
+#include "platform/VitaStats.h"
 #include "GameState.h"
 
 #include "Game.h"
@@ -309,19 +310,19 @@ namespace OpenRCT2
 
         ScenarioUpdate(gameState);
         Weather::update();
-        MapUpdateTiles();
+        { VITA_MEASURE(tiles); MapUpdateTiles(); }
 
         // Temporarily remove provisional paths to prevent peep from interacting with them
         auto removeProvisionalIntent = Intent(INTENT_ACTION_REMOVE_PROVISIONAL_ELEMENTS);
         ContextBroadcastIntent(&removeProvisionalIntent);
 
         MapUpdatePathWideFlags();
-        PeepUpdateAll();
+        { VITA_MEASURE(peeps); PeepUpdateAll(); }
         auto restoreProvisionalIntent = Intent(INTENT_ACTION_RESTORE_PROVISIONAL_ELEMENTS);
         ContextBroadcastIntent(&restoreProvisionalIntent);
-        VehicleUpdateAll();
+        { VITA_MEASURE(vehicles); VehicleUpdateAll(); }
         gameState.entities.updateAllMiscEntities();
-        Ride::updateAll();
+        { VITA_MEASURE(rides); Ride::updateAll(); }
         auto& park = gameState.park;
 
         if (!isInEditorMode())
@@ -334,7 +335,7 @@ namespace OpenRCT2
         RideMeasurementsUpdate();
         park.newsItems.updateActiveItem();
 
-        MapAnimations::InvalidateAndUpdateAll();
+        { VITA_MEASURE(anims); MapAnimations::InvalidateAndUpdateAll(); }
         VehicleSoundsUpdate();
         PeepUpdateCrowdNoise();
         Weather::updateSound();
@@ -344,7 +345,7 @@ namespace OpenRCT2
         // Update windows
         // WindowDispatchUpdateAll();
 
-        gameState.entities.updateEntitiesSpatialIndex();
+        { VITA_MEASURE(entities); gameState.entities.updateEntitiesSpatialIndex(); }
 
         // Start autosave timer after update
         if (gLastAutoSaveUpdate == kAutosavePause)

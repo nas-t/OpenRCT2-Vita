@@ -26,6 +26,7 @@
 #include "../localisation/LocalisationService.h"
 #include "../park/Legacy.h"
 #include "../platform/Platform.h"
+#include "../platform/VitaStats.h"
 #include "../sawyer_coding/SawyerChunkReader.h"
 #include "../sawyer_coding/SawyerCoding.h"
 #include "Object.h"
@@ -253,6 +254,7 @@ namespace OpenRCT2
         {
             Guard::ArgumentNotNull(ori, GUARD_LINE);
 
+            VITA_MEASURE(object);
             return ObjectFactory::CreateObjectFromFile(ori->Path, loadImages);
         }
 

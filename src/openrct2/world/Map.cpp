@@ -9,6 +9,7 @@
 
 #include "Map.h"
 
+#include "../peep/GuestPathfinding.h"
 #include "../Cheats.h"
 #include "../Context.h"
 #include "../Diagnostic.h"
@@ -88,6 +89,7 @@ namespace OpenRCT2
 
     void StashMap()
     {
+        PathFinding::LayoutChanged();
         auto& gameState = getGameState();
         _tileIndexStash = std::move(_tileIndex);
         _tileElementsStash = std::move(gameState.tileElements);
@@ -97,6 +99,7 @@ namespace OpenRCT2
 
     void UnstashMap()
     {
+        PathFinding::LayoutChanged();
         auto& gameState = getGameState();
         _tileIndex = std::move(_tileIndexStash);
         gameState.tileElements = std::move(_tileElementsStash);
@@ -127,6 +130,7 @@ namespace OpenRCT2
 
     void SetTileElements(GameState_t& gameState, std::vector<TileElement>&& tileElements)
     {
+        PathFinding::LayoutChanged();
         gameState.tileElements = std::move(tileElements);
         _tileIndex = TilePointerIndex<TileElement>(
             kMaximumMapSizeTechnical, gameState.tileElements.data(), gameState.tileElements.size());
@@ -258,7 +262,12 @@ namespace OpenRCT2
         }
 
         // Capacity must increase to handle the space (Note capacity can go above kMaxTileElements)
+#ifdef __vita__
+        // The old and the new elements have to fit into the memory at the same time.
+        auto newCapacity = gameState.tileElements.capacity() + gameState.tileElements.capacity() / 4 + totalElementsRequired;
+#else
         auto newCapacity = gameState.tileElements.capacity() * 2;
+#endif
         ReorganiseTileElements(newCapacity);
         return true;
     }
@@ -385,6 +394,7 @@ namespace OpenRCT2
 
     void MapSetTileElement(const TileCoordsXY& tilePos, TileElement* elements)
     {
+        PathFinding::LayoutChanged();
         if (!MapIsLocationValid(tilePos.toCoordsXY()))
         {
             LOG_ERROR("Trying to access element outside of range");
@@ -724,6 +734,17 @@ namespace OpenRCT2
         return false;
     }
 
+#ifdef __vita__
+    /** One bit for each path on the tile, from the bottom. */
+    static uint32_t GetWidePaths(const CoordsXY& loc)
+    {
+        uint32_t result = 0;
+        for (const auto* path : TileElementsView<PathElement>(loc))
+            result = (result << 1) | (path->isWide() ? 1 : 0);
+        return result;
+    }
+#endif
+
     /**
      *
      *  rct2: 0x006A876D
@@ -746,7 +767,14 @@ namespace OpenRCT2
         CoordsXY& loopPosition = getGameState().widePathTileLoopPosition;
         for (int32_t i = 0; i < 128; i++)
         {
+#ifdef __vita__
+            const auto wideBefore = GetWidePaths(loopPosition);
+#endif
             FootpathUpdatePathWideFlags(loopPosition);
+#ifdef __vita__
+            if (GetWidePaths(loopPosition) != wideBefore)
+                PathFinding::LayoutChanged();
+#endif
 
             // Next x, y tile
             loopPosition.x += kCoordsXYStep;
@@ -986,6 +1014,7 @@ namespace OpenRCT2
      */
     void TileElementRemove(TileElement* tileElement)
     {
+        PathFinding::LayoutChanged();
         // Replace Nth element by (N+1)th element.
         // This loop will make tileElement point to the old last element position,
         // after copy it to it's new position
@@ -1014,6 +1043,7 @@ namespace OpenRCT2
      */
     void MapRemoveAllRides()
     {
+        PathFinding::LayoutChanged();
         TileElementIterator it;
 
         TileElementIteratorBegin(&it);
@@ -1105,6 +1135,7 @@ namespace OpenRCT2
      */
     TileElement* TileElementInsert(const CoordsXYZ& loc, int32_t occupiedQuadrants, TileElementType type)
     {
+        PathFinding::LayoutChanged();
         const auto& tileLoc = TileCoordsXYZ(loc);
 
         auto numElementsOnTileOld = CountElementsOnTile(loc);

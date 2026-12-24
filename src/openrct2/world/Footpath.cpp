@@ -7,6 +7,7 @@
  * OpenRCT2 is licensed under the GNU General Public License version 3.
  *****************************************************************************/
 
+#include "../peep/GuestPathfinding.h"
 #include "../Cheats.h"
 #include "../Context.h"
 #include "../GameState.h"
@@ -1823,6 +1824,7 @@ namespace OpenRCT2
 
     void PathElement::setRideIndex(RideId newRideIndex)
     {
+        PathFinding::LayoutChanged();
         rideIndex = newRideIndex;
     }
 
@@ -1843,6 +1845,7 @@ namespace OpenRCT2
 
     void PathElement::setEdges(uint8_t newEdges)
     {
+        PathFinding::LayoutChanged();
         edgesAndCorners &= ~FOOTPATH_PROPERTIES_EDGES_EDGES_MASK;
         edgesAndCorners |= (newEdges & FOOTPATH_PROPERTIES_EDGES_EDGES_MASK);
     }
@@ -1865,6 +1868,7 @@ namespace OpenRCT2
 
     void PathElement::setEdgesAndCorners(uint8_t newEdgesAndCorners)
     {
+        PathFinding::LayoutChanged();
         edgesAndCorners = newEdgesAndCorners;
     }
 

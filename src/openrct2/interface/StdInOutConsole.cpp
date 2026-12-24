@@ -14,7 +14,9 @@
 #include "../platform/Platform.h"
 #include "../scripting/ScriptEngine.h"
 
-#include <linenoise.hpp>
+#ifndef __vita__
+    #include <linenoise.hpp>
+#endif
 
 using namespace OpenRCT2;
 
@@ -25,6 +27,9 @@ using namespace OpenRCT2;
 
 void StdInOutConsole::Start()
 {
+#ifdef __vita__
+    // There is no terminal, stdout is the log file.
+#else
     // Only start if stdin/stdout is a TTY
     if (!isatty(fileno(stdin)) || !isatty(fileno(stdout)))
     {
@@ -69,6 +74,7 @@ void StdInOutConsole::Start()
         }
     });
     replThread.detach();
+#endif
 }
 
 std::future<void> StdInOutConsole::Eval(const std::string& s)
@@ -106,7 +112,9 @@ void StdInOutConsole::ProcessEvalQueue()
 
 void StdInOutConsole::Clear()
 {
+#ifndef __vita__
     linenoise::linenoiseClearScreen();
+#endif
 }
 
 void StdInOutConsole::Close()
@@ -157,7 +165,9 @@ void StdInOutConsole::WriteLine(std::string_view s, FormatToken colourFormat)
 
             std::printf("\r%s%.*s\x1b[0m\x1b[0K\r\n", formatBegin, static_cast<int>(mainString.length()), mainString.data());
             std::fflush(stdout);
+#ifndef __vita__
             linenoise::linenoiseEditRefreshLine();
+#endif
         }
         else
         {

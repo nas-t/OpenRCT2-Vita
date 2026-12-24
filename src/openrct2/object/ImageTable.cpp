@@ -9,6 +9,8 @@
 
 #include "ImageTable.h"
 
+#include "../platform/VitaStats.h"
+
 #include "../Context.h"
 #include "../Diagnostic.h"
 #include "../OpenRCT2.h"
@@ -169,6 +171,7 @@ namespace OpenRCT2
             try
             {
                 auto imageData = context->GetData(s);
+                VITA_MEASURE(image);
                 auto image = Imaging::ReadFromBuffer(imageData);
                 auto meta = Drawing::ImageImportMeta{};
 

@@ -2195,9 +2195,15 @@ static void TrackDesignPreviewClearMap()
     auto& gameState = getGameState();
     gameState.mapSize = kTrackDesignPreviewMapSize;
 
-    // Reserve ~8 elements per tile
     std::vector<TileElement> tileElements;
+#ifdef __vita__
+    // 8 elements per tile are 128 MB, which is more than there is. This is enough for a
+    // big design, and the map grows when it is not.
+    tileElements.reserve(numTiles + 128 * 1024);
+#else
+    // Reserve ~8 elements per tile
     tileElements.reserve(numTiles * 8);
+#endif
 
     for (int32_t i = 0; i < numTiles; i++)
     {

@@ -29,7 +29,7 @@ namespace OpenRCT2::Drawing
     {
         _blockWidth = blockWidth;
         _blockHeight = blockHeight;
-        _columnCount = (width / blockWidth) + 1;
+        _columnCount = (width / blockWidth) + 1; // One more, also for the offset
         _rowCount = (height / blockHeight) + 1;
         _screenWidth = width;
         _screenHeight = height;
@@ -60,8 +60,8 @@ namespace OpenRCT2::Drawing
         const int32_t blockWidth = static_cast<int32_t>(_blockWidth);
         const int32_t blockHeight = static_cast<int32_t>(_blockHeight);
 
-        const int32_t startCol = left / blockWidth;
-        const int32_t endCol = (right - 1) / blockWidth;
+        const int32_t startCol = (left + static_cast<int32_t>(_offsetX)) / blockWidth;
+        const int32_t endCol = (right - 1 + static_cast<int32_t>(_offsetX)) / blockWidth;
         const int32_t startRow = top / blockHeight;
         const int32_t endRow = (bottom - 1) / blockHeight;
 

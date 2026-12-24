@@ -10,6 +10,7 @@
 #ifdef ENABLE_SCRIPTING
 
     #include "ScTileElement.hpp"
+    #include "../../../peep/GuestPathfinding.h"
 
     #include "../../../Context.h"
     #include "../../../drawing/TextColour.h"
@@ -62,6 +63,7 @@ namespace OpenRCT2::Scripting
 
     static inline void Invalidate(OpaqueTileElementData* data)
     {
+        PathFinding::LayoutChanged();
         MapInvalidateTileFull(data->coords);
     }
 

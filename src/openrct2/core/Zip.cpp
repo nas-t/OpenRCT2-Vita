@@ -14,6 +14,11 @@
 #ifndef __ANDROID__
     #include <zip.h>
 #endif
+#ifdef __vita__
+    #include "../platform/VitaStats.h"
+    #include "File.h"
+    #include "FileStream.h"
+#endif
 
 using namespace OpenRCT2;
 
@@ -73,6 +78,133 @@ private:
     ZipAccess _access;
     std::vector<std::vector<uint8_t>> _writeBuffers;
 
+    #ifdef __vita__
+    // Small archives are kept in memory. Reading it in one go is much faster than many small reads.
+    std::string _path;
+    std::vector<uint8_t> _fileData;
+    zip_source_t* _source{};
+    std::unique_ptr<FileStream> _file;
+
+public:
+    ZipArchive(std::string_view path, ZipAccess access)
+        : _access(access)
+        , _path(path)
+    {
+        VITA_MEASURE(zip);
+        if (access == ZipAccess::read)
+            _file = std::make_unique<FileStream>(path, FileMode::open);
+        else if (File::Exists(path))
+            _fileData = File::ReadAllBytes(path);
+
+        zip_error_t error;
+        zip_error_init(&error);
+        if (_file != nullptr && _file->GetLength() <= kLargestInMemory)
+        {
+            _fileData.resize(static_cast<size_t>(_file->GetLength()));
+            _file->Read(_fileData.data(), _fileData.size());
+            _file.reset();
+        }
+        if (_file != nullptr)
+            _source = zip_source_function_create(ReadFile, this, &error);
+        else
+            _source = zip_source_buffer_create(_fileData.data(), _fileData.size(), 0, &error);
+        if (_source == nullptr)
+            throw IOException("Unable to open zip file.");
+
+        int flags = ZIP_RDONLY;
+        if (access == ZipAccess::write)
+            flags = _fileData.empty() ? ZIP_CREATE | ZIP_TRUNCATE : 0;
+        _zip = zip_open_from_source(_source, flags, &error);
+        if (_zip == nullptr)
+        {
+            zip_source_free(_source);
+            throw IOException(std::string("Unable to open zip file: ") + zip_error_strerror(&error));
+        }
+        zip_source_keep(_source);
+    }
+
+    ~ZipArchive() override
+    {
+        const bool closed = zip_close(_zip) == 0;
+        if (!closed)
+            zip_discard(_zip);
+        else if (_access == ZipAccess::write)
+            WriteBack();
+        zip_source_free(_source);
+    }
+
+private:
+    static constexpr uint64_t kLargestInMemory = 1024 * 1024;
+
+    // Lets libzip read through FileStream, which also finds the files in object.pack.
+    static zip_int64_t ReadFile(void* self, void* data, zip_uint64_t length, zip_source_cmd_t command)
+    {
+        auto& file = *static_cast<ZipArchive*>(self)->_file;
+        switch (command)
+        {
+            case ZIP_SOURCE_OPEN:
+                file.SetPosition(0);
+                return 0;
+            case ZIP_SOURCE_READ:
+                return static_cast<zip_int64_t>(file.TryRead(data, length));
+            case ZIP_SOURCE_CLOSE:
+            case ZIP_SOURCE_FREE:
+                return 0;
+            case ZIP_SOURCE_STAT:
+            {
+                auto* info = static_cast<zip_stat_t*>(data);
+                zip_stat_init(info);
+                info->size = file.GetLength();
+                info->valid = ZIP_STAT_SIZE;
+                return sizeof(*info);
+            }
+            case ZIP_SOURCE_SEEK:
+            {
+                const auto offset = zip_source_seek_compute_offset(file.GetPosition(), file.GetLength(), data, length, nullptr);
+                if (offset < 0)
+                    return -1;
+                file.SetPosition(offset);
+                return 0;
+            }
+            case ZIP_SOURCE_TELL:
+                return static_cast<zip_int64_t>(file.GetPosition());
+            case ZIP_SOURCE_ERROR:
+            {
+                auto* codes = static_cast<int*>(data);
+                codes[0] = ZIP_ER_READ;
+                codes[1] = 0;
+                return 2 * sizeof(int);
+            }
+            case ZIP_SOURCE_SUPPORTS:
+                return zip_source_make_command_bitmap(
+                    ZIP_SOURCE_OPEN, ZIP_SOURCE_READ, ZIP_SOURCE_CLOSE, ZIP_SOURCE_STAT, ZIP_SOURCE_ERROR, ZIP_SOURCE_FREE,
+                    ZIP_SOURCE_SEEK, ZIP_SOURCE_TELL, ZIP_SOURCE_SUPPORTS, -1);
+            default:
+                return -1;
+        }
+    }
+
+    void WriteBack()
+    {
+        zip_stat_t info;
+        if (zip_source_stat(_source, &info) != 0 || !(info.valid & ZIP_STAT_SIZE) || zip_source_open(_source) != 0)
+            return;
+        std::vector<uint8_t> data(static_cast<size_t>(info.size));
+        const auto length = zip_source_read(_source, data.data(), data.size());
+        zip_source_close(_source);
+        if (length != static_cast<zip_int64_t>(data.size()))
+            return;
+        try
+        {
+            File::WriteAllBytes(_path, data.data(), data.size());
+        }
+        catch (const std::exception&)
+        {
+        }
+    }
+
+public:
+    #else
 public:
     ZipArchive(std::string_view path, ZipAccess access)
     {
@@ -96,6 +228,7 @@ public:
     {
         zip_close(_zip);
     }
+    #endif
 
     size_t GetNumFiles() const override
     {
@@ -385,8 +518,9 @@ namespace OpenRCT2::Zip
         {
             result = std::make_unique<ZipArchive>(path, access);
         }
-        catch (const std::exception&)
+        catch (const std::exception& e)
         {
+            printf("%s: %s\n", std::string(path).c_str(), e.what());
         }
         return result;
     }

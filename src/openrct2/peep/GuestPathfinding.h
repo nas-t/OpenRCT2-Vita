@@ -22,6 +22,12 @@ namespace OpenRCT2
 
 namespace OpenRCT2::PathFinding
 {
+    /**
+     * Has to be called after everything that may change where guests can walk. The path finding remembers
+     * the network of paths between these calls.
+     */
+    void LayoutChanged();
+
     Direction ChooseDirection(
         const TileCoordsXYZ& loc, const TileCoordsXYZ& goal, Peep& peep, bool ignoreForeignQueues, RideId queueRideIndex);
 

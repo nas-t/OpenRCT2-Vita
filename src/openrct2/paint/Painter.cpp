@@ -7,6 +7,7 @@
  * OpenRCT2 is licensed under the GNU General Public License version 3.
  *****************************************************************************/
 
+#include "../platform/VitaStats.h"
 #include "Painter.h"
 
 #include "../GameState.h"
@@ -59,6 +60,7 @@ void Painter::Paint(IDrawingEngine& de)
 
         de.PaintWindows();
 
+        VITA_MEASURE(palette);
         UpdatePaletteEffects();
         _uiContext.Draw(*rt);
 

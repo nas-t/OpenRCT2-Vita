@@ -20,6 +20,10 @@
 #include <openrct2/core/UTF8.h>
 #include <openrct2/ui/UiContext.h>
 
+#ifdef __vita__
+    #include "input/VitaKeyboard.h"
+#endif
+
 #ifdef __MACOSX__
     // macOS uses COMMAND rather than CTRL for many keyboard shortcuts
     #define KB_PRIMARY_MODIFIER KMOD_GUI
@@ -32,12 +36,20 @@ using namespace OpenRCT2::Ui;
 
 bool TextComposition::IsActive()
 {
+#ifdef __vita__
+    return _session.Buffer != nullptr;
+#else
     return SDL_IsTextInputActive() && _session.Buffer != nullptr;
+#endif
 }
 
 TextInputSession* TextComposition::Start(u8string& buffer, size_t maxLength)
 {
+#ifdef __vita__
+    VitaKeyboard::Open(buffer, maxLength);
+#else
     SDL_StartTextInput();
+#endif
     _session.Buffer = &buffer;
     _session.MaxLength = maxLength;
     _session.SelectionStart = buffer.size();
@@ -49,11 +61,40 @@ TextInputSession* TextComposition::Start(u8string& buffer, size_t maxLength)
 
 void TextComposition::Stop()
 {
+#ifdef __vita__
+    VitaKeyboard::Close();
+#else
     SDL_StopTextInput();
+#endif
     _session.Buffer = nullptr;
     _session.ImeBuffer = nullptr;
     _imeActive = false;
 }
+
+#ifdef __vita__
+void TextComposition::PollKeyboard()
+{
+    const auto text = VitaKeyboard::Poll();
+    if (!text.has_value() || _session.Buffer == nullptr)
+        return;
+
+    Clear();
+    Insert(text->c_str());
+    GetInGameConsole().RefreshCaret(_session.SelectionStart);
+    Windows::WindowUpdateTextbox();
+
+    // Enter finishes the input in every kind of text field.
+    SDL_Event e{};
+    e.type = SDL_KEYDOWN;
+    e.key.state = SDL_PRESSED;
+    e.key.keysym.sym = SDLK_RETURN;
+    e.key.keysym.scancode = SDL_SCANCODE_RETURN;
+    SDL_PushEvent(&e);
+    e.type = SDL_KEYUP;
+    e.key.state = SDL_RELEASED;
+    SDL_PushEvent(&e);
+}
+#endif
 
 /**
  * Remaps keypad enter keypress to normal enter and the numpad keys that can be used for navigation when num lock is off.

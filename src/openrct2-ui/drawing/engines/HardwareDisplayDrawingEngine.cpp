@@ -13,6 +13,7 @@
 #include <SDL_render.h>
 #include <SDL_version.h>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <openrct2/Diagnostic.h>
 #include <openrct2/Game.h>
@@ -23,12 +24,37 @@
 #include <openrct2/drawing/X8DrawingEngine.h>
 #include <openrct2/interface/Window.h>
 #include <openrct2/paint/Paint.h>
+#include <openrct2/platform/VitaStats.h>
 #include <openrct2/ui/UiContext.h>
 #include <vector>
+
+#ifdef __vita__
+    #include "../../CursorData.h"
+    #include "../../input/VitaInput.h"
+
+    #include <openrct2/core/JobPool.h>
+    #include <openrct2/interface/Cursors.h>
+#endif
 
 using namespace OpenRCT2;
 using namespace OpenRCT2::Drawing;
 using namespace OpenRCT2::Ui;
+
+#ifdef __vita__
+// These two are system cursors on other platforms. '#' is black and '.' is white.
+static constexpr const char* kArrowCursor[] = {
+    "#               ", "##              ", "#.#             ", "#..#            ", "#...#           ", "#....#          ",
+    "#.....#         ", "#......#        ", "#.......#       ", "#........#      ", "#.........#     ", "#..........#    ",
+    "#......#####    ", "#...#..#        ", "#..# #..#       ", "#.#  #..#       ", "##    #..#      ", "#     #..#      ",
+    "       ##       ",
+};
+static constexpr const char* kHandCursor[] = {
+    "     ##         ", "    #..#        ", "    #..#        ", "    #..#        ", "    #..#        ", "    #..###      ",
+    "    #..#..###   ", "    #..#..#..## ", "    #..#..#..#.#", " ## #..#..#..#.#", "#..##........#.#", "#...#..........#",
+    " #..#..........#", "  #.#..........#", "  #............#", "   #...........#", "   #..........# ", "    #.........# ",
+    "    #........#  ", "    ##########  ",
+};
+#endif
 
 class HardwareDisplayDrawingEngine final : public X8DrawingEngine
 {
@@ -51,6 +77,16 @@ private:
 
     bool smoothNN = false;
 
+#ifdef __vita__
+    SDL_Texture* _cursorTextures[EnumValue(CursorID::count)]{};
+    SDL_Texture* _textures[2]{};
+    int32_t _ready{}; // the texture with the last complete picture
+    bool _converting{};
+    std::vector<PaletteIndex> _frame;
+    uint32_t _framePalette[256];
+    JobPool _convertJobs{ 1 };
+#endif
+
 public:
     explicit HardwareDisplayDrawingEngine(IUiContext& uiContext)
         : X8DrawingEngine(uiContext)
@@ -69,6 +105,14 @@ public:
         {
             SDL_DestroyTexture(_scaledScreenTexture);
         }
+#ifdef __vita__
+        DestroyTextures();
+        for (auto* texture : _cursorTextures)
+        {
+            if (texture != nullptr)
+                SDL_DestroyTexture(texture);
+        }
+#endif
         SDL_FreeFormat(_screenTextureFormat);
         SDL_DestroyRenderer(_sdlRenderer);
     }
@@ -126,6 +170,11 @@ public:
             }
         }
 
+#ifdef __vita__
+        // The smallest format would have 16 bits, but the pixels are written with 32.
+        pixelFormat = SDL_PIXELFORMAT_ABGR8888;
+#endif
+
         ScaleQuality scaleQuality = GetContext()->GetUiContext().GetScaleQuality();
         if (scaleQuality == ScaleQuality::smoothNearestNeighbour)
         {
@@ -175,6 +224,15 @@ public:
         uint32_t format;
         SDL_QueryTexture(_screenTexture, &format, nullptr, nullptr, nullptr);
         _screenTextureFormat = SDL_AllocFormat(format);
+
+#ifdef __vita__
+        DestroyTextures();
+        for (auto*& texture : _textures)
+        {
+            texture = SDL_CreateTexture(_sdlRenderer, pixelFormat, SDL_TEXTUREACCESS_STREAMING, width, height);
+            Guard::Assert(texture != nullptr, "Failed to create screen texture: %s", SDL_GetError());
+        }
+#endif
 
         X8DrawingEngine::Resize(width, height);
     }
@@ -235,7 +293,9 @@ protected:
 private:
     void Display()
     {
+        VITA_MEASURE(present);
         auto* viewport = WindowGetViewport(WindowGetMain());
+        auto* shownTexture = _screenTexture;
 
         if (Config::Get().general.enableLightFx && viewport != nullptr)
         {
@@ -250,8 +310,13 @@ private:
         }
         else
         {
+#ifdef __vita__
+            FinishConversion();
+            shownTexture = _textures[_ready];
+#else
             CopyBitsToTexture(
                 _screenTexture, _bits, static_cast<int32_t>(_width), static_cast<int32_t>(_height), _paletteHWMapped);
+#endif
         }
         if (smoothNN)
         {
@@ -263,7 +328,7 @@ private:
         }
         else
         {
-            SDL_RenderCopy(_sdlRenderer, _screenTexture, nullptr, nullptr);
+            SDL_RenderCopy(_sdlRenderer, shownTexture, nullptr, nullptr);
         }
 
         if (gShowDirtyVisuals)
@@ -271,8 +336,142 @@ private:
             RenderDirtyVisuals();
         }
 
+#ifdef __vita__
+        DrawCursor();
+#endif
+
         SDL_RenderPresent(_sdlRenderer);
+
+#ifdef __vita__
+        if (shownTexture != _screenTexture)
+            StartConversion();
+#endif
     }
+
+#ifdef __vita__
+    // Drawn as a separate layer, so moving it does not redraw anything of the game.
+    void DrawCursor()
+    {
+        if (!VitaInput::ShouldDrawCursor())
+            return;
+
+        const auto id = _uiContext.GetCursor();
+        const bool isArrow = id == CursorID::arrow;
+        const bool isHand = id == CursorID::handPoint;
+        const auto* cursor = id < CursorID::count ? getCursorData(id) : nullptr;
+        if (cursor == nullptr && !isArrow && !isHand)
+            return;
+
+        constexpr int32_t kSize = kCursorBitWidth;
+        auto*& texture = _cursorTextures[EnumValue(id)];
+        if (texture == nullptr)
+        {
+            uint32_t pixels[kSize * kSize]{};
+            const auto drawText = [&pixels](const auto& lines) {
+                int32_t y = 0;
+                for (const char* line : lines)
+                {
+                    for (int32_t x = 0; line[x] != '\0'; x++)
+                        pixels[y * kSize + x] = line[x] == '#' ? 0xFF000000 : (line[x] == '.' ? 0xFFFFFFFF : 0);
+                    y++;
+                }
+            };
+            if (isArrow)
+                drawText(kArrowCursor);
+            else if (isHand)
+                drawText(kHandCursor);
+            else
+            {
+                for (int32_t i = 0; i < kSize * kSize; i++)
+                {
+                    const auto bit = 0x80 >> (i % 8);
+                    const bool black = cursor->Data[i / 8] & bit;
+                    const bool opaque = cursor->Mask[i / 8] & bit;
+                    pixels[i] = black ? 0xFF000000 : (opaque ? 0xFFFFFFFF : 0);
+                }
+            }
+            texture = SDL_CreateTexture(_sdlRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, kSize, kSize);
+            if (texture == nullptr)
+                return;
+            SDL_UpdateTexture(texture, nullptr, pixels, kSize * 4);
+            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        }
+
+        const auto position = _uiContext.GetCursorPosition();
+        const ScreenCoordsXY hotSpot = isArrow ? ScreenCoordsXY{ 0, 0 }
+            : isHand                           ? ScreenCoordsXY{ 5, 0 }
+                                               : ScreenCoordsXY{ cursor->HotSpot.X, cursor->HotSpot.Y };
+        const SDL_Rect target{ position.x - hotSpot.x, position.y - hotSpot.y, kSize, kSize };
+        SDL_RenderCopy(_sdlRenderer, texture, nullptr, &target);
+    }
+#endif
+
+#ifdef __vita__
+    // Converting the pixels takes 8 ms, because writing to a texture is slow. Another core does that while
+    // the game calculates the next frame, so the picture is shown one frame later.
+    void StartConversion()
+    {
+        const size_t size = static_cast<size_t>(_width) * _height;
+        _frame.resize(size);
+        std::memcpy(_frame.data(), _bits, size);
+        std::memcpy(_framePalette, _paletteHWMapped, sizeof(_framePalette));
+
+        const int32_t next = 1 - _ready;
+        void* pixels;
+        int32_t pitch;
+        if (SDL_LockTexture(_textures[next], nullptr, &pixels, &pitch) != 0)
+            return;
+        _converting = true;
+        _convertJobs.AddTask([this, pixels, pitch]() {
+            VITA_MEASURE(convert);
+            ConvertLines(
+                pixels, pitch, _frame.data(), static_cast<int32_t>(_width), 0, static_cast<int32_t>(_height), _framePalette);
+        });
+    }
+
+    void FinishConversion()
+    {
+        if (!_converting)
+            return;
+        _convertJobs.Join();
+        _converting = false;
+        _ready = 1 - _ready;
+        SDL_UnlockTexture(_textures[_ready]);
+    }
+
+    void DestroyTextures()
+    {
+        FinishConversion();
+        for (auto*& texture : _textures)
+        {
+            if (texture != nullptr)
+                SDL_DestroyTexture(texture);
+            texture = nullptr;
+        }
+    }
+
+    static void ConvertLines(
+        void* pixels, int32_t pitch, const PaletteIndex* src, int32_t width, int32_t top, int32_t bottom, const uint32_t* palette)
+    {
+        for (int32_t y = top; y < bottom; y++)
+        {
+            const auto* line = reinterpret_cast<const uint8_t*>(src) + y * width;
+            auto* target = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(pixels) + y * pitch);
+            int32_t x = 0;
+            for (; x + 4 <= width; x += 4)
+            {
+                uint32_t four;
+                std::memcpy(&four, line + x, 4);
+                target[x] = palette[four & 0xFF];
+                target[x + 1] = palette[(four >> 8) & 0xFF];
+                target[x + 2] = palette[(four >> 16) & 0xFF];
+                target[x + 3] = palette[four >> 24];
+            }
+            for (; x < width; x++)
+                target[x] = palette[line[x]];
+        }
+    }
+#endif
 
     void CopyBitsToTexture(SDL_Texture* texture, PaletteIndex* src, int32_t width, int32_t height, const uint32_t* palette)
     {

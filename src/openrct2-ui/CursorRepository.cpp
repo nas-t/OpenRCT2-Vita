@@ -27,7 +27,9 @@ CursorRepository::~CursorRepository()
 
 void CursorRepository::LoadCursors()
 {
+#ifndef __vita__
     SetCursorScale(static_cast<uint8_t>(round(Config::Get().general.windowScale)));
+#endif
     SetCurrentCursor(CursorID::arrow);
 }
 
@@ -40,8 +42,10 @@ void CursorRepository::SetCurrentCursor(CursorID cursorId)
 {
     if (_currentCursor != cursorId)
     {
+#ifndef __vita__ // The system has no cursor, the drawing engine draws it.
         SDL_Cursor* cursor = _scaledCursors.at(_currentCursorScale).GetScaledCursor(cursorId);
         SDL_SetCursor(cursor);
+#endif
         _currentCursor = cursorId;
     }
 }
@@ -107,6 +111,9 @@ SDL_Cursor* CursorRepository::Create(const CursorData* cursorInfo, uint8_t scale
 
 void CursorRepository::SetCursorScale(uint8_t cursorScale)
 {
+#ifdef __vita__
+    return;
+#endif
     if (cursorScale > 0.0)
     {
         _currentCursorScale = cursorScale;

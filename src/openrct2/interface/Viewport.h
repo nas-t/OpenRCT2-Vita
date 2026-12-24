@@ -163,6 +163,12 @@ namespace OpenRCT2
     void ViewportUpdateSmartFollowGuest(WindowBase* window, const Guest& peep);
     void ViewportRotateSingle(WindowBase* window, int32_t direction);
     void ViewportRotateAll(int32_t direction);
+    /**
+     * Between these, ViewportRender only starts the drawing if the drawing engine can draw in parallel.
+     * The pixels must not be used before the end.
+     */
+    void ViewportBeginBatch();
+    void ViewportEndBatch();
     void ViewportRender(Drawing::RenderTarget& rt, const Viewport* viewport);
 
     CoordsXYZ ViewportAdjustForMapHeight(const ScreenCoordsXY& startCoords, uint8_t rotation);

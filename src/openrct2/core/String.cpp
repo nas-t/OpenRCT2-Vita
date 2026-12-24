@@ -18,7 +18,9 @@
 #include <stdexcept>
 #include <vector>
 
-#ifndef _WIN32
+#if defined(__vita__)
+// Built without ICU, whose tables alone take 30 MB of memory.
+#elif !defined(_WIN32)
     #if defined(__linux__) || defined(__sun)
         #include <alloca.h>
     #endif
@@ -34,12 +36,70 @@
 #include "String.hpp"
 #include "UTF8.h"
 
-#if defined(__unix__) || defined(__HAIKU__) || (defined(__APPLE__) && defined(__MACH__))
+#if defined(__unix__) || defined(__HAIKU__) || defined(__vita__) || (defined(__APPLE__) && defined(__MACH__))
     #define _stricmp(x, y) strcasecmp((x), (y))
 #endif
 
 namespace OpenRCT2::String
 {
+#ifdef __vita__
+    static void appendCodePoint(std::string& dst, char32_t codepoint)
+    {
+        char buffer[8]{};
+        const char* end = UTF8WriteCodepoint(buffer, codepoint);
+        dst.append(buffer, end - buffer);
+    }
+
+    // Covers the letters of the languages that OpenRCT2 is translated to.
+    static char32_t toUpperCodePoint(char32_t c)
+    {
+        if (c < 0x80)
+            return (c >= 'a' && c <= 'z') ? c - 0x20 : c;
+        if ((c >= 0xE0 && c <= 0xFE && c != 0xF7) || (c >= 0x3B1 && c <= 0x3C9 && c != 0x3C2) || (c >= 0x430 && c <= 0x44F))
+            return c - 0x20;
+        if (c == 0xFF)
+            return 0x178;
+        if (c == 0x131)
+            return 'I';
+        // In these blocks upper and lower case alternate, starting with an even or an odd code point.
+        if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177) || (c >= 0x460 && c <= 0x481)
+            || (c >= 0x48A && c <= 0x4BF) || (c >= 0x4D0 && c <= 0x52F) || (c >= 0x1E00 && c <= 0x1E95)
+            || (c >= 0x1EA0 && c <= 0x1EFF))
+            return c & ~1u;
+        if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E))
+            return (c & 1) ? c : c - 1;
+        if (c >= 0x450 && c <= 0x45F)
+            return c - 0x50;
+        switch (c)
+        {
+            case 0x1A1:
+            case 0x1B0:
+                return c == 0x1A1 ? 0x1A0 : 0x1AF;
+            case 0x3AC:
+                return 0x386;
+            case 0x3AD:
+            case 0x3AE:
+            case 0x3AF:
+                return c - 37;
+            case 0x3C2:
+                return 0x3A3;
+            case 0x3CC:
+                return 0x38C;
+            case 0x3CD:
+            case 0x3CE:
+                return c - 63;
+        }
+        return c;
+    }
+
+    // The part of Windows-1252 that differs from Latin-1.
+    static constexpr char16_t kCp1252[32] = {
+        0x20AC, 0x81,   0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+        0x2039, 0x0152, 0x8D,   0x017D, 0x8F,   0x90,   0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+        0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D,   0x017E, 0x0178,
+    };
+#endif
+
     std::string toStd(const utf8* str)
     {
         if (str == nullptr)
@@ -55,6 +115,11 @@ namespace OpenRCT2::String
         int sizeReq = WideCharToMultiByte(EnumValue(CodePage::utf8), 0, src.data(), srcLen, nullptr, 0, nullptr, nullptr);
         auto result = std::string(sizeReq, 0);
         WideCharToMultiByte(EnumValue(CodePage::utf8), 0, src.data(), srcLen, result.data(), sizeReq, nullptr, nullptr);
+        return result;
+#elif defined(__vita__)
+        std::string result;
+        for (const auto c : src)
+            appendCodePoint(result, static_cast<char32_t>(c));
         return result;
 #else
     // Which constructor to use depends on the size of wchar_t...
@@ -83,6 +148,13 @@ namespace OpenRCT2::String
         int sizeReq = MultiByteToWideChar(EnumValue(CodePage::utf8), 0, src.data(), srcLen, nullptr, 0);
         auto result = std::wstring(sizeReq, 0);
         MultiByteToWideChar(EnumValue(CodePage::utf8), 0, src.data(), srcLen, result.data(), sizeReq);
+        return result;
+#elif defined(__vita__)
+        std::wstring result;
+        const std::string source(src);
+        const char* ch = source.c_str();
+        while (const auto codepoint = UTF8GetNext(ch, &ch))
+            result.push_back(static_cast<wchar_t>(codepoint));
         return result;
 #else
         icu::UnicodeString str = icu::UnicodeString::fromUTF8(std::string(src));
@@ -559,7 +631,7 @@ namespace OpenRCT2::String
         return std::string(startSubstr, stringLength);
     }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__vita__)
     static const char* getIcuCodePage(OpenRCT2::CodePage codePage)
     {
         switch (codePage)
@@ -610,6 +682,33 @@ namespace OpenRCT2::String
         }
 
         return dst;
+#elif defined(__vita__)
+        // Like the ICU version this stops at a null terminator.
+        src = src.substr(0, src.find('\0'));
+        if (srcCodePage == CodePage::utf8)
+            return std::string(src);
+
+        std::string result;
+        for (size_t i = 0; i < src.size(); i++)
+        {
+            const auto c = static_cast<uint8_t>(src[i]);
+            if (c < 0x80)
+            {
+                result.push_back(static_cast<char>(c));
+            }
+            else if (srcCodePage == CodePage::cp1252)
+            {
+                appendCodePoint(result, c < 0xA0 ? kCp1252[c - 0x80] : c);
+            }
+            else
+            {
+                // The tables for the East Asian code pages are not included. Only the Japanese,
+                // Korean and Chinese names inside original RCT2 objects use them.
+                result.push_back('?');
+                i++;
+            }
+        }
+        return result;
 #else
         const char* codepage = getIcuCodePage(srcCodePage);
         icu::UnicodeString convertString(src.data(), codepage);
@@ -647,6 +746,13 @@ namespace OpenRCT2::String
         }
 
         return toUtf8(dstW);
+#elif defined(__vita__)
+        std::string result;
+        const std::string source(src);
+        const char* ch = source.c_str();
+        while (const auto codepoint = UTF8GetNext(ch, &ch))
+            appendCodePoint(result, toUpperCodePoint(codepoint));
+        return result;
 #else
         icu::UnicodeString str = icu::UnicodeString::fromUTF8(std::string(src));
         str.toUpper();

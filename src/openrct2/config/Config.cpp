@@ -191,7 +191,12 @@ namespace OpenRCT2::Config
             model->customCurrencyAffix = reader->GetEnum<CurrencyAffix>(
                 "custom_currency_affix", CurrencyAffix::suffix, Enum_CurrencySymbolAffix);
             model->customCurrencySymbol = reader->GetString("custom_currency_symbol", "Ctm");
+#ifdef __vita__
+            // The map would not stop moving after a touch at the edge. The right stick scrolls.
+            model->edgeScrolling = reader->GetBoolean("edge_scrolling", false);
+#else
             model->edgeScrolling = reader->GetBoolean("edge_scrolling", true);
+#endif
             model->edgeScrollingSpeed = reader->GetInt32("edge_scrolling_speed", 12);
             model->fullscreenMode = reader->GetInt32("fullscreen_mode", 0);
             model->fullscreenHeight = reader->GetInt32("fullscreen_height", -1);
@@ -399,7 +404,12 @@ namespace OpenRCT2::Config
             model->toolbarShowRotateAnticlockwise = reader->GetBoolean("toolbar_show_rotate_anti_clockwise", false);
             model->consoleSmallFont = reader->GetBoolean("console_small_font", false);
             model->currentThemePreset = reader->GetString("current_theme", "*RCT2");
+#ifdef __vita__
+            // The parks of the other sequence are too large for a fluent title screen.
+            model->currentTitleSequencePreset = reader->GetString("current_title_sequence", "*RCT2");
+#else
             model->currentTitleSequencePreset = reader->GetString("current_title_sequence", "*OPENRCT2");
+#endif
             model->randomTitleSequence = reader->GetBoolean("random_title_sequence", false);
             model->objectSelectionFilterFlags = reader->GetInt32("object_selection_filter_flags", 0x3FFF);
             model->scenarioSelectLastTab = reader->GetInt32("scenarioselect_last_tab", 0);

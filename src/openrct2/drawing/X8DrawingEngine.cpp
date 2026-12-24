@@ -7,6 +7,7 @@
  * OpenRCT2 is licensed under the GNU General Public License version 3.
  *****************************************************************************/
 
+#include "../platform/VitaStats.h"
 #include "X8DrawingEngine.h"
 
 #include "../config/Config.h"
@@ -14,7 +15,9 @@
 #include "../core/Numerics.hpp"
 #include "../interface/ColourWithFlags.h"
 #include "../interface/Screenshot.h"
+#include "../interface/Viewport.h"
 #include "../interface/Window.h"
+#include "../interface/WindowBase.h"
 #include "../scenes/intro/IntroScene.h"
 #include "BlendColourMap.h"
 #include "Drawing.Screen.h"
@@ -196,8 +199,8 @@ void X8DrawingEngine::PaintWindows()
     {
         // Redraw dirty regions before updating the viewports, otherwise
         // when viewports get panned, they copy dirty pixels
-        DrawAllDirtyBlocks();
-        WindowUpdateAllViewports();
+        { VITA_MEASURE(dirty1); DrawAllDirtyBlocks(); }
+        { VITA_MEASURE(viewupd); WindowUpdateAllViewports(); }
         DrawAllDirtyBlocks();
     }
 }
@@ -340,14 +343,235 @@ void X8DrawingEngine::OnDrawDirtyBlock(int32_t, int32_t, int32_t, int32_t)
 
 void X8DrawingEngine::ConfigureDirtyGrid()
 {
+#ifdef __vita__
+    // As wide as the columns that the map is drawn in, see DrawDirtyBlocksByWindow
+    const auto blockWidth = 1u << 5;
+    const auto blockHeight = 1u << 6;
+#else
     const auto blockWidth = 1u << 7;
     const auto blockHeight = 1u << 7;
+#endif
 
     _invalidationGrid.reset(_width, _height, blockWidth, blockHeight);
 }
 
+#ifdef __vita__
+/**
+ * Draws the dirty blocks of the map in narrow columns and all at once, and every other window at most
+ * once instead of once per dirty rectangle. The map takes most of the time: each column goes through
+ * all tiles that could reach into it, whatever its height, and can be drawn on another core.
+ * Returns false if the map does not fill the screen behind all windows.
+ */
+bool X8DrawingEngine::DrawDirtyBlocksByWindow()
+{
+    auto* mainWindow = WindowGetMain();
+    if (mainWindow == nullptr || mainWindow->viewport == nullptr || !mainWindow->isVisible)
+        return false;
+
+    std::vector<WindowBase*> windows;
+    bool possible = mainWindow->windowPos.x <= 0 && mainWindow->windowPos.y <= 0
+        && mainWindow->width >= static_cast<int32_t>(_width) && mainWindow->height >= static_cast<int32_t>(_height);
+    WindowVisitEach([&](WindowBase* w) {
+        if (w == mainWindow)
+            possible = possible && windows.empty();
+        else if (w->isVisible)
+            windows.push_back(w);
+    });
+    if (!possible)
+        return false;
+
+    const auto isTransparent = [](const WindowBase& w) { return w.flags.has(WindowFlag::transparent); };
+    const auto overlap = [](const WindowBase& a, const WindowBase& b) {
+        return a.windowPos.x < b.windowPos.x + b.width && b.windowPos.x < a.windowPos.x + a.width
+            && a.windowPos.y < b.windowPos.y + b.height && b.windowPos.y < a.windowPos.y + a.height;
+    };
+
+    const int32_t columns = _invalidationGrid.getColumnCount();
+    const int32_t rows = _invalidationGrid.getRowCount();
+    const int32_t blockWidth = _invalidationGrid.getBlockWidth();
+    const int32_t blockHeight = _invalidationGrid.getBlockHeight();
+    const int32_t offsetX = _invalidationGrid.getOffsetX();
+    const int32_t screenWidth = _width;
+    const int32_t screenHeight = _height;
+    // A copy, because windows may invalidate something while they are drawn
+    static std::vector<uint8_t> dirty;
+    dirty = _invalidationGrid.getBlocks();
+    _invalidationGrid.clear();
+
+    struct Blocks
+    {
+        int32_t left, top, right, bottom; // inclusive
+    };
+    const auto blocksOf = [&](const WindowBase& w) {
+        return Blocks{ std::max(0, (w.windowPos.x + offsetX) / blockWidth), std::max(0, w.windowPos.y / blockHeight),
+                       std::min(columns - 1, (w.windowPos.x + w.width - 1 + offsetX) / blockWidth),
+                       std::min(rows - 1, (w.windowPos.y + w.height - 1) / blockHeight) };
+    };
+
+    const auto usedBlocksOf = [&](const WindowBase& w) {
+        const auto area = blocksOf(w);
+        Blocks used = { columns, rows, -1, -1 };
+        for (int32_t y = area.top; y <= area.bottom; y++)
+        {
+            for (int32_t x = area.left; x <= area.right; x++)
+            {
+                if (dirty[y * columns + x] != 0)
+                    used = { std::min(used.left, x), std::min(used.top, y), std::max(used.right, x), std::max(used.bottom, y) };
+            }
+        }
+        return used;
+    };
+
+    // A transparent window has to be drawn exactly where everything below was drawn, so blocks get added until
+    // each column of blocks in it is either completely dirty or not at all. If it overlaps other windows, it is
+    // drawn completely or not at all, together with what is below.
+    constexpr int32_t kMaxGap = 2;
+    for (bool changed = true; changed;)
+    {
+        changed = false;
+        for (int32_t x = 0; x < columns; x++)
+        {
+            // One high part is faster than two low ones with a small gap
+            int32_t last = -1;
+            for (int32_t y = 0; y < rows; y++)
+            {
+                if (dirty[y * columns + x] == 0)
+                    continue;
+                if (last >= 0 && y - last > 1 && y - last - 1 <= kMaxGap)
+                {
+                    for (int32_t gap = last + 1; gap < y; gap++)
+                        dirty[gap * columns + x] = 1;
+                }
+                last = y;
+            }
+        }
+        const auto markAll = [&](const Blocks& area) {
+            for (int32_t y = area.top; y <= area.bottom; y++)
+            {
+                for (int32_t x = area.left; x <= area.right; x++)
+                {
+                    changed = changed || dirty[y * columns + x] == 0;
+                    dirty[y * columns + x] = 1;
+                }
+            }
+        };
+        for (const auto* w : windows)
+        {
+            if (!isTransparent(*w))
+                continue;
+            const auto area = blocksOf(*w);
+            bool isOverlapped = false;
+            for (const auto* other : windows)
+            {
+                if (other == w || !overlap(*w, *other))
+                    continue;
+                isOverlapped = true;
+                // The other one may be drawn in more places than the dirty blocks
+                const auto used = usedBlocksOf(*other);
+                if (std::max(used.left, area.left) <= std::min(used.right, area.right)
+                    && std::max(used.top, area.top) <= std::min(used.bottom, area.bottom))
+                    markAll(area);
+            }
+            if (isOverlapped)
+            {
+                if (usedBlocksOf(*w).right >= 0)
+                    markAll(area);
+                continue;
+            }
+            for (int32_t x = area.left; x <= area.right; x++)
+            {
+                for (int32_t y = area.top; y <= area.bottom; y++)
+                {
+                    if (dirty[y * columns + x] != 0)
+                    {
+                        markAll({ x, area.top, x, area.bottom });
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // The map, without the windows in front of it
+    ViewportBeginBatch();
+    for (int32_t x = 0; x < columns; x++)
+    {
+        for (int32_t y = 0; y < rows; y++)
+        {
+            if (dirty[y * columns + x] == 0)
+                continue;
+            const int32_t top = y;
+            while (y < rows && dirty[y * columns + x] != 0)
+                y++;
+            const int32_t left = std::max(0, x * blockWidth - offsetX);
+            const int32_t right = std::min(screenWidth, (x + 1) * blockWidth - offsetX);
+            const int32_t bottom = std::min(screenHeight, y * blockHeight);
+            if (left >= right || top * blockHeight >= bottom)
+                continue;
+            OnDrawDirtyBlock(left, top * blockHeight, right, bottom);
+            WindowDrawWithoutTransparent(_mainRT, *mainWindow, left, top * blockHeight, right, bottom);
+        }
+    }
+    ViewportEndBatch();
+
+    for (auto* w : windows)
+    {
+        const auto area = blocksOf(*w);
+        if (area.top > area.bottom)
+            continue; // outside of the screen
+        const auto draw = [&](int32_t firstColumn, int32_t firstRow, int32_t lastColumn, int32_t lastRow) {
+            const int32_t left = std::max({ 0, w->windowPos.x + 0, firstColumn * blockWidth - offsetX });
+            const int32_t top = std::max({ 0, w->windowPos.y + 0, firstRow * blockHeight });
+            const int32_t right = std::min({ screenWidth, w->windowPos.x + w->width, (lastColumn + 1) * blockWidth - offsetX });
+            const int32_t bottom = std::min({ screenHeight, w->windowPos.y + w->height, (lastRow + 1) * blockHeight });
+            if (left < right && top < bottom)
+                WindowDrawWithoutTransparent(_mainRT, *w, left, top, right, bottom);
+        };
+
+        if (isTransparent(*w))
+        {
+            for (int32_t x = area.left; x <= area.right; x++)
+            {
+                const int32_t first = x;
+                while (x <= area.right && dirty[area.top * columns + x] != 0)
+                    x++;
+                if (x > first)
+                    draw(first, area.top, x - 1, area.bottom);
+            }
+            continue;
+        }
+
+        const auto used = usedBlocksOf(*w);
+        if (used.right >= 0)
+            draw(used.left, used.top, used.right, used.bottom);
+    }
+    return true;
+}
+#endif
+
 void X8DrawingEngine::DrawAllDirtyBlocks()
 {
+#ifdef __vita__
+    if (!_invalidationGrid.isAnyDirty())
+        return;
+    const bool drawn = DrawDirtyBlocksByWindow();
+    if (!drawn)
+    {
+        _invalidationGrid.traverseDirtyCells([this](int32_t left, int32_t top, int32_t right, int32_t bottom) {
+            DrawDirtyBlocks(left, top, right, bottom);
+        });
+    }
+    // Blocks that match the columns of the map are drawn with one column instead of two
+    if (const auto* mainWindow = WindowGetMain(); mainWindow != nullptr && mainWindow->viewport != nullptr
+        && !_invalidationGrid.isAnyDirty())
+    {
+        const auto& viewport = *mainWindow->viewport;
+        const int32_t blockWidth = _invalidationGrid.getBlockWidth();
+        _invalidationGrid.setOffsetX(
+            (viewport.zoom.ApplyInversedTo(viewport.viewPos.x) - viewport.pos.x) & (blockWidth - 1));
+    }
+    return;
+#endif
     _invalidationGrid.traverseDirtyCells([this](int32_t left, int32_t top, int32_t right, int32_t bottom) {
         // Draw region
         DrawDirtyBlocks(left, top, right, bottom);

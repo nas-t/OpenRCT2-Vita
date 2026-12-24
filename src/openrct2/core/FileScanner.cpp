@@ -15,6 +15,9 @@
 #elif defined(__unix__) || defined(__HAIKU__) || (defined(__APPLE__) && defined(__MACH__)) || defined(__ANDROID__)
     #include <dirent.h>
     #include <sys/stat.h>
+#elif defined(__vita__)
+    #include <algorithm>
+    #include <psp2/io/dirent.h>
 #endif
 
 #include "../platform/Platform.h"
@@ -401,6 +404,64 @@ private:
 
 #endif // defined(__unix__) || defined(__HAIKU__) || (defined(__APPLE__) && defined(__MACH__))
 
+#ifdef __vita__
+    #include "../platform/VitaPack.h"
+#endif
+#ifdef __vita__
+
+class FileScannerVita final : public FileScannerBase
+{
+public:
+    FileScannerVita(u8string_view pattern, bool recurse)
+        : FileScannerBase(pattern, recurse)
+    {
+    }
+
+    void getDirectoryChildren(std::vector<DirectoryChild>& children, const std::string& path) override
+    {
+        readDirectory(children, path);
+        VitaPack::List(path, [&](const std::string& name, bool isFolder, uint64_t size) {
+            children.push_back({ isFolder ? DirectoryChildType::directory : DirectoryChildType::file, name, size, 0 });
+        });
+        std::sort(children.begin(), children.end(), [](const DirectoryChild& a, const DirectoryChild& b) {
+            return a.name < b.name;
+        });
+    }
+
+private:
+    static void readDirectory(std::vector<DirectoryChild>& children, const std::string& path)
+    {
+        const auto directory = sceIoDopen(path.c_str());
+        if (directory < 0)
+            return;
+
+        // Size and time come with the listing, so no file has to be queried separately.
+        SceIoDirent entry{};
+        while (sceIoDread(directory, &entry) > 0)
+        {
+            DirectoryChild child;
+            child.name = entry.d_name;
+            if (SCE_S_ISDIR(entry.d_stat.st_mode))
+            {
+                child.type = DirectoryChildType::directory;
+            }
+            else
+            {
+                const auto& time = entry.d_stat.st_mtime;
+                child.type = DirectoryChildType::file;
+                child.size = entry.d_stat.st_size;
+                // Only compared with older values, so it does not have to be a Unix time.
+                child.lastModified = ((((time.year * 12uLL + time.month) * 31 + time.day) * 24 + time.hour) * 60 + time.minute) * 60
+                    + time.second;
+            }
+            children.push_back(std::move(child));
+        }
+        sceIoDclose(directory);
+    }
+};
+
+#endif // __vita__
+
 std::unique_ptr<IFileScanner> Path::scanDirectory(const std::string& pattern, bool recurse)
 {
 #ifdef __ANDROID__
@@ -413,6 +474,8 @@ std::unique_ptr<IFileScanner> Path::scanDirectory(const std::string& pattern, bo
     return std::make_unique<FileScannerWindows>(pattern, recurse);
 #elif defined(__unix__) || defined(__HAIKU__) || (defined(__APPLE__) && defined(__MACH__))
     return std::make_unique<FileScannerUnix>(pattern, recurse);
+#elif defined(__vita__)
+    return std::make_unique<FileScannerVita>(pattern, recurse);
 #endif
 }
 

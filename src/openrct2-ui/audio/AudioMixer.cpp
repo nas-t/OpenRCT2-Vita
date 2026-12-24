@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <openrct2/platform/VitaStats.h>
 #include <openrct2/OpenRCT2.h>
 #include <openrct2/config/Config.h>
 
@@ -126,6 +127,7 @@ const AudioFormat& AudioMixer::GetFormat() const
 // TODO: investigate replacing this with OpenAL (#26035)
 void AudioMixer::GetNextAudioChunk(uint8_t* dst, size_t length)
 {
+    VITA_MEASURE(audio);
     UpdateAdjustedSound();
 
     // Zero the output buffer
@@ -154,6 +156,15 @@ void AudioMixer::GetNextAudioChunk(uint8_t* dst, size_t length)
             it++;
         }
     }
+
+#ifdef __vita__
+    const auto* samples = reinterpret_cast<const int16_t*>(dst);
+    uint32_t loudest = 0;
+    for (size_t i = 0; i < length / sizeof(int16_t); i++)
+        loudest = std::max<uint32_t>(loudest, std::abs(samples[i]));
+    if (loudest > VitaStats::loudest)
+        VitaStats::loudest = loudest;
+#endif
 }
 
 // TODO: investigate replacing this with OpenAL (#26035)

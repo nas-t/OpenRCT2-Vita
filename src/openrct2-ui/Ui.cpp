@@ -27,6 +27,26 @@
     #include <emscripten.h>
 #endif
 
+#ifdef __vita__
+    #include <fstream>
+    #include <openrct2/platform/VitaStats.h>
+    #include <psp2/io/stat.h>
+    #include <psp2/power.h>
+    #include <string>
+    #include <vector>
+
+// Read by the C library at the start of the program. The application gets 365 MB (ATTRIBUTE2 in
+// param.sfo), which have to hold this heap, the code, the stacks and the buffers of the system.
+extern "C" {
+extern unsigned int sceUserMainThreadStackSize;
+extern unsigned int _newlib_heap_size_user;
+extern unsigned int _pthread_stack_default_user;
+unsigned int sceUserMainThreadStackSize = 2 * 1024 * 1024;
+unsigned int _newlib_heap_size_user = 280 * 1024 * 1024;
+unsigned int _pthread_stack_default_user = 512 * 1024;
+}
+#endif
+
 using namespace OpenRCT2;
 using namespace OpenRCT2::Audio;
 using namespace OpenRCT2::Ui;
@@ -45,6 +65,40 @@ int main(int argc, const char** argv)
         specialHTMLTargets["!canvas"] = Module.canvas;
         Module.canvas.addEventListener("contextmenu", function(e) { e.preventDefault(); });
     });
+#endif
+#ifdef __vita__
+    scePowerSetArmClockFrequency(444);
+    scePowerSetBusClockFrequency(222);
+    scePowerSetGpuClockFrequency(222);
+    scePowerSetGpuXbarClockFrequency(166);
+
+    sceIoMkdir("ux0:data", 0777);
+    sceIoMkdir("ux0:data/OpenRCT2", 0777);
+    if (freopen("ux0:data/OpenRCT2/log.txt", "w", stdout) != nullptr)
+        setvbuf(stdout, nullptr, _IOLBF, 1024);
+    if (freopen("ux0:data/OpenRCT2/log-errors.txt", "w", stderr) != nullptr)
+        setvbuf(stderr, nullptr, _IOLBF, 1024);
+
+    VitaStats::StartIfWanted();
+
+    // The system passes no arguments, so they can be put into a file, one in each line.
+    static std::vector<std::string> lines{ "openrct2" };
+    static std::vector<const char*> arguments;
+    if (std::ifstream file("ux0:data/OpenRCT2/args.txt"); file)
+    {
+        for (std::string line; std::getline(file, line);)
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            if (!line.empty())
+                lines.push_back(line);
+        }
+    }
+    for (const auto& line : lines)
+        arguments.push_back(line.c_str());
+    argc = static_cast<int>(arguments.size());
+    arguments.push_back(nullptr);
+    argv = arguments.data();
 #endif
     int32_t rc = EXIT_SUCCESS;
     auto runGame = CommandLineRun(argv, argc);

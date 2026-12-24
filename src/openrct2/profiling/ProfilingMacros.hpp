@@ -28,7 +28,10 @@ namespace OpenRCT2::Profiling
         }                                                                                                                      \
     };
 
-#if defined(__clang_major__) && __clang_major__ <= 5
+#if defined(__vita__)
+    // Even when it is off, asking costs a memory barrier, thousands of times per frame.
+    #define PROFILED_FUNCTION()
+#elif defined(__clang_major__) && __clang_major__ <= 5
     // Clang 5 crashes using the profiler, we need to disable it.
     #define PROFILED_FUNCTION()
 #else

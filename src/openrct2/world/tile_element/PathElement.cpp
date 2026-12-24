@@ -9,6 +9,7 @@
 
 #include "PathElement.h"
 
+#include "../../peep/GuestPathfinding.h"
 #include "../../Context.h"
 #include "../../Diagnostic.h"
 #include "../../object/FootpathObject.h"
@@ -28,6 +29,7 @@ namespace OpenRCT2
 
     void PathElement::setSloped(bool isSloped)
     {
+        PathFinding::LayoutChanged();
         flags2.set(FootpathElementFlag::isSloped, isSloped);
     }
 
@@ -48,6 +50,7 @@ namespace OpenRCT2
 
     void PathElement::setSlopeDirection(Direction newSlope)
     {
+        PathFinding::LayoutChanged();
         slopeDirection = newSlope;
     }
 
@@ -58,6 +61,7 @@ namespace OpenRCT2
 
     void PathElement::setIsQueue(bool isQueue)
     {
+        PathFinding::LayoutChanged();
         type &= ~FOOTPATH_ELEMENT_TYPE_FLAG_IS_QUEUE;
         if (isQueue)
             type |= FOOTPATH_ELEMENT_TYPE_FLAG_IS_QUEUE;

@@ -7,6 +7,7 @@
  * OpenRCT2 is licensed under the GNU General Public License version 3.
  *****************************************************************************/
 
+#include "../platform/VitaStats.h"
 #include "Window.h"
 
 #include "../Context.h"
@@ -69,6 +70,8 @@ static constexpr float kWindowScrollLocations[][2] = {
     { 0.125f, 0.125f },
 };
     // clang-format on
+
+    static bool _skipTransparent = false;
 
     static void WindowDrawCore(
         Drawing::RenderTarget& rt, WindowBase& w, int32_t left, int32_t top, int32_t right, int32_t bottom);
@@ -541,6 +544,14 @@ static constexpr float kWindowScrollLocations[][2] = {
         WindowDrawCore(rt, w, left, top, right, bottom);
     }
 
+    void WindowDrawWithoutTransparent(
+        Drawing::RenderTarget& rt, WindowBase& w, int32_t left, int32_t top, int32_t right, int32_t bottom)
+    {
+        _skipTransparent = true;
+        WindowDraw(rt, w, left, top, right, bottom);
+        _skipTransparent = false;
+    }
+
     /**
      * Draws the given window and any other overlapping transparent windows.
      */
@@ -563,7 +574,7 @@ static constexpr float kWindowScrollLocations[][2] = {
             auto* v = it->get();
             if (v->flags.has(WindowFlag::dead))
                 continue;
-            if ((&w == v || v->flags.has(WindowFlag::transparent)) && v->isVisible)
+            if ((&w == v || (v->flags.has(WindowFlag::transparent) && !_skipTransparent)) && v->isVisible)
             {
                 WindowDrawSingle(rt, *v, left, top, right, bottom);
             }
@@ -622,6 +633,9 @@ static constexpr float kWindowScrollLocations[][2] = {
 
         // Invalidate modifies the window colours so first get the correct
         // colour before setting the global variables for the string painting
+        std::optional<VitaStats::Measure> measure;
+        if (w.classification != WindowClass::mainWindow)
+            measure.emplace(VitaStats::Part::windraw);
         w.onPrepareDraw();
 
         // Text colouring

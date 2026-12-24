@@ -60,6 +60,7 @@
 #include "PatrolArea.h"
 #include "Staff.h"
 
+#include <vector>
 #include <cassert>
 #include <iterator>
 #include <map>
@@ -203,8 +204,31 @@ namespace OpenRCT2
 
         uint32_t index = 0;
 
+#ifdef __vita__
+        // The guests take over 1 MB, more than fits into the cache, so nearly every access would wait for the
+        // memory. Request the next guests ahead. The ids are only hints here, guests may vanish meanwhile.
+        static std::vector<EntityId> upcoming;
+        auto& entities = getGameState().entities;
+        const auto& guestIds = entities.getEntityList(EntityType::guest);
+        upcoming.assign(guestIds.begin(), guestIds.end());
+        const auto prefetch = [&entities](size_t i) {
+            if (i >= upcoming.size())
+                return;
+            const auto* guest = reinterpret_cast<const uint8_t*>(entities.tryGetEntity(upcoming[i]));
+            if (guest == nullptr)
+                return;
+            constexpr size_t kLine = 32;
+            for (size_t offset = 0; offset < sizeof(Peep); offset += kLine)
+                __builtin_prefetch(guest + offset, 1);
+            __builtin_prefetch(reinterpret_cast<const Guest*>(guest)->thoughts.data(), 1);
+        };
+#endif
+
         for (auto peep : EntityList<Guest>())
         {
+#ifdef __vita__
+            prefetch(index + 2);
+#endif
             if ((index & kTicks128Mask) == currentTicksMasked)
             {
                 peep->tick128UpdateGuest(index);

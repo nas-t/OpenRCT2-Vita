@@ -110,18 +110,31 @@ namespace OpenRCT2::Path
 
     bool IsAbsolute(u8string_view path)
     {
+#ifdef __vita__
+        // Paths start with a device, such as ux0:data
+        if (path.substr(0, path.find('/')).find(':') != path.npos)
+            return true;
+#endif
         auto p = fs::u8path(path);
         return p.is_absolute();
     }
 
     u8string GetAbsolute(u8string_view relative)
     {
+#ifdef __vita__
+        if (IsAbsolute(relative))
+            return u8string(relative);
+#endif
         std::error_code ec;
         return fs::absolute(fs::u8path(relative), ec).u8string();
     }
 
     u8string GetRelative(u8string_view path, u8string_view base)
     {
+#ifdef __vita__
+        // std::filesystem does not know devices and would search for them in the working directory.
+        return fs::u8path(path).lexically_relative(fs::u8path(base)).u8string();
+#endif
         std::error_code ec;
         return fs::relative(fs::u8path(path), fs::u8path(base), ec).u8string();
     }

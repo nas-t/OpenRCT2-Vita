@@ -24,6 +24,9 @@ namespace OpenRCT2::Drawing
         uint32_t _lowestColumn{ std::numeric_limits<uint32_t>::max() };
         uint32_t _highestColumn{};
 
+        // The blocks start this many pixels left of the screen
+        uint32_t _offsetX{};
+
     public:
         uint32_t getRowCount() const noexcept;
 
@@ -34,6 +37,33 @@ namespace OpenRCT2::Drawing
         uint32_t getBlockHeight() const noexcept;
 
         void reset(int32_t width, int32_t height, uint32_t blockWidth, uint32_t blockHeight) noexcept;
+
+        /** Only while no block is dirty. */
+        void setOffsetX(uint32_t offsetX) noexcept
+        {
+            _offsetX = offsetX;
+        }
+
+        uint32_t getOffsetX() const noexcept
+        {
+            return _offsetX;
+        }
+
+        bool isAnyDirty() const noexcept
+        {
+            return _lowestRow <= _highestRow;
+        }
+
+        /** One byte per block, row by row. Not 0 means dirty. */
+        std::vector<uint8_t>& getBlocks() noexcept
+        {
+            return _blocks;
+        }
+
+        void clear() noexcept
+        {
+            reset(_screenWidth, _screenHeight, _blockWidth, _blockHeight);
+        }
 
         void invalidate(int32_t left, int32_t top, int32_t right, int32_t bottom) noexcept;
 
@@ -99,9 +129,9 @@ namespace OpenRCT2::Drawing
                         }
                     }
 
-                    const uint32_t coordLeft = currentCol * blockWidth;
+                    const uint32_t coordLeft = std::max(currentCol * blockWidth, _offsetX) - _offsetX;
                     const uint32_t coordTop = currentRow * blockHeight;
-                    const uint32_t coordRight = (currentCol + mergedWidth) * blockWidth;
+                    const uint32_t coordRight = (currentCol + mergedWidth) * blockWidth - _offsetX;
                     const uint32_t coordBottom = (currentRow + totalRows) * blockHeight;
 
                     const uint32_t clampedRight = std::min(coordRight, _screenWidth);

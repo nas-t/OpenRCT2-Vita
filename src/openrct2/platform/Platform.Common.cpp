@@ -100,7 +100,7 @@ namespace OpenRCT2::Platform
         return outTime;
     }
 
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__vita__)
     AssetCheckResult CheckAssetDirectoryExists([[maybe_unused]] u8string_view path)
     {
         return AssetCheckResult::notApplicable;

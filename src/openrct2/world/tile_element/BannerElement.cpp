@@ -1,5 +1,6 @@
 #include "BannerElement.h"
 
+#include "../../peep/GuestPathfinding.h"
 #include "../../object/BannerSceneryEntry.h"
 #include "../../object/ObjectEntryManager.h"
 #include "../Banner.h"
@@ -48,12 +49,14 @@ namespace OpenRCT2
 
     void BannerElement::setAllowedEdges(uint8_t newEdges)
     {
+        PathFinding::LayoutChanged();
         allowedEdges &= ~0b00001111;
         allowedEdges |= (newEdges & 0b00001111);
     }
 
     void BannerElement::resetAllowedEdges()
     {
+        PathFinding::LayoutChanged();
         allowedEdges |= 0b00001111;
     }
 } // namespace OpenRCT2

@@ -7,6 +7,7 @@
  * OpenRCT2 is licensed under the GNU General Public License version 3.
  *****************************************************************************/
 
+#include "../platform/VitaStats.h"
 #include "Viewport.h"
 
 #include "../Context.h"
@@ -69,6 +70,7 @@ namespace OpenRCT2
 
     static std::unique_ptr<JobPool> _paintJobs;
     static std::vector<PaintSession*> _paintColumns;
+    static bool _paintBatch = false;
 
     InteractionInfo::InteractionInfo(const PaintStruct* ps)
         : Loc(ps->MapPos)
@@ -839,13 +841,15 @@ namespace OpenRCT2
     {
         PROFILED_FUNCTION();
 
-        PaintSessionGenerate(session);
+        { VITA_MEASURE(fill); PaintSessionGenerate(session); }
+        VITA_MEASURE(arrange);
         PaintSessionArrange(session);
     }
 
     static void ViewportPaintColumn(PaintSession& session)
     {
         PROFILED_FUNCTION();
+        VITA_MEASURE(draw);
 
         if (session.ViewFlags.hasAny(
                 ViewportFlag::hideVertical, ViewportFlag::hideBase, ViewportFlag::undergroundInside, ViewportFlag::clipView)
@@ -904,7 +908,11 @@ namespace OpenRCT2
         worldRT.pitch = rt.LineStride() - worldRT.width;
         worldRT.zoom_level = viewport->zoom;
 
-        _paintColumns.clear();
+        if (!_paintBatch)
+        {
+            _paintColumns.clear();
+        }
+        const size_t firstColumn = _paintColumns.size();
 
         bool useMultithreading = Config::Get().general.multiThreading;
         if (useMultithreading && _paintJobs == nullptr)
@@ -922,10 +930,14 @@ namespace OpenRCT2
             useParallelDrawing = true;
         }
 
+        // Both steps of a column in one go, so that no core waits for the others in between.
+        const bool inOneGo = _paintBatch && useParallelDrawing;
+
         const int32_t columnWidth = worldRT.zoom_level.ApplyInversedTo(kCoordsXYStep);
         const int32_t rightBorder = worldRT.x + worldRT.width;
         const int32_t alignedX = floor2(worldRT.x, columnWidth);
 
+        const auto fillStart = VitaStats::Now();
         // Generate and sort columns.
         for (int32_t x = alignedX; x < rightBorder; x += columnWidth)
         {
@@ -960,7 +972,14 @@ namespace OpenRCT2
             columnRT.cullingWidth = columnWidth;
             columnRT.cullingHeight = cullingY * 2;
 
-            if (useMultithreading)
+            if (inOneGo)
+            {
+                _paintJobs->AddTask([session]() -> void {
+                    ViewportFillColumn(*session);
+                    ViewportPaintColumn(*session);
+                });
+            }
+            else if (useMultithreading)
             {
                 _paintJobs->AddTask([session]() -> void { ViewportFillColumn(*session); });
             }
@@ -970,14 +989,23 @@ namespace OpenRCT2
             }
         }
 
+        if (inOneGo)
+        {
+            return; // ViewportEndBatch waits for it
+        }
+
         if (useMultithreading)
         {
             _paintJobs->Join();
         }
 
+        const auto drawStart = VitaStats::Now();
+        VitaStats::microseconds[static_cast<int>(VitaStats::Part::fillwall)] += drawStart - fillStart;
+        VitaStats::runs[static_cast<int>(VitaStats::Part::fillwall)]++;
         // Paint columns.
-        for (auto* session : _paintColumns)
+        for (size_t i = firstColumn; i < _paintColumns.size(); i++)
         {
+            auto* session = _paintColumns[i];
             if (useParallelDrawing)
             {
                 _paintJobs->AddTask([session]() -> void { ViewportPaintColumn(*session); });
@@ -992,11 +1020,34 @@ namespace OpenRCT2
             _paintJobs->Join();
         }
 
+        VitaStats::microseconds[static_cast<int>(VitaStats::Part::drawwall)] += VitaStats::Now() - drawStart;
+        VitaStats::runs[static_cast<int>(VitaStats::Part::drawwall)]++;
         // Release resources.
+        while (_paintColumns.size() > firstColumn)
+        {
+            PaintSessionFree(_paintColumns.back());
+            _paintColumns.pop_back();
+        }
+    }
+
+    void ViewportBeginBatch()
+    {
+        _paintColumns.clear();
+        _paintBatch = true;
+    }
+
+    void ViewportEndBatch()
+    {
+        _paintBatch = false;
+        if (_paintJobs != nullptr)
+        {
+            _paintJobs->Join();
+        }
         for (auto* session : _paintColumns)
         {
             PaintSessionFree(session);
         }
+        _paintColumns.clear();
     }
 
     static void ViewportPaintWeatherGloom(RenderTarget& rt)
