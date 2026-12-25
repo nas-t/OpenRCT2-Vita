@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Tests OpenRCT2 on a real Vita on which vitacompanion runs.
 
-Needs vita_lab.py from the private test tools of VitaDbg, in the folder VITADBG (default: next to
-the folder that contains this repository). WORK (default: the folder that contains this repository)
-holds build, shots and dumps.
+See vita.py for how to set the address of the Vita. The folder WORK (default: the folder that
+contains this repository) holds build, shots and dumps.
 
   rct.py deploy          copy build/eboot.bin into the installed app
   rct.py run [ARG ...]   (re)start with these command line arguments
@@ -21,20 +20,17 @@ holds build, shots and dumps.
 import os, sys, time, subprocess
 from pathlib import Path
 
-ROOT = Path(os.environ.get("WORK") or Path(__file__).resolve().parents[3])
-DBG = Path(os.environ.get("VITADBG") or ROOT.parent / "VitaDbg")
-sys.path.insert(0, str(DBG / "tools"))
-import vita_lab as lab
+from vita import WORK as ROOT, Vita, VitaError, address
 
 APP = "ORCT00002"
 DATA = "ux0:data/OpenRCT2"
-v = lab.Vita((DBG / "lab/host.txt").read_text().strip())
+v = Vita(address())
 
 
 def stop():
     try:
         v.cmd(f"quit {APP}")
-    except lab.LabError:
+    except VitaError:
         pass  # it does not run
 
 
@@ -56,7 +52,7 @@ def run(*args):
 def shot(name="now"):
     path = ROOT / f"shots/{name}.jpg"
     path.parent.mkdir(exist_ok=True)
-    path.write_bytes(lab.screenshot(v))
+    path.write_bytes(v.screenshot())
     print(path)
 
 
@@ -83,11 +79,11 @@ def dump(really=""):
     The whole Vita stopped once after this was used while a park was loading. So only for a program that hangs without file access."""
     if really != "it-hangs":
         sys.exit("only for a program that hangs, never while it loads: rct.py dump it-hangs")
-    before = lab.dumps(v)
+    before = v.dumps()
     v.write(f"{DATA}/dump.txt", b"")
     for _ in range(60):
         time.sleep(1)
-        new = [n for n in lab.dumps(v) - before if not n.endswith(".tmp")]
+        new = [n for n in v.dumps() - before if not n.endswith(".tmp")]
         if new:
             return crash()
     print("no dump")
@@ -110,14 +106,14 @@ def tap(x, y):
 
 
 def crash():
-    names = sorted(n for n in lab.dumps(v) if not n.endswith(".tmp"))
+    names = sorted(n for n in v.dumps() if not n.endswith(".tmp"))
     if not names:
         return print("no dump")
     path = ROOT / "dumps" / names[-1]
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(v.read(f"ux0:data/{names[-1]}"))
     print(path)
-    subprocess.run([sys.executable, str(DBG / "lab/core.py"), str(path), str(ROOT / os.environ.get("BUILD", "build") / "openrct2")])
+    subprocess.run([sys.executable, str(Path(__file__).with_name("stacks.py")), str(path), str(ROOT / os.environ.get("BUILD", "build") / "openrct2")])
 
 
 if __name__ == "__main__":

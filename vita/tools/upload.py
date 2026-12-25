@@ -4,13 +4,13 @@
   upload.py LOCAL REMOTE [--jobs N]     e.g. upload.py "…/Data" ux0:data/OpenRCT2/RCT2/Data
 
 Files that already exist with the same size are skipped, so an interrupted
-copy continues. Nothing is deleted. The address of the Vita is
-in the environment variable VITA_HOST or in lab/host.txt of VitaDbg.
+copy continues. Nothing is deleted. See vita.py for how to set
+the address of the Vita.
 """
-import argparse, ftplib, os, queue, sys, threading, time
+import argparse, ftplib, queue, sys, threading, time
 from pathlib import Path
 
-HOST = Path(__file__).resolve().parents[4] / "VitaDbg/lab/host.txt"
+from vita import address
 
 
 def connect(host):
@@ -41,7 +41,7 @@ def main():
     a.add_argument("remote")
     a.add_argument("--jobs", type=int, default=3)
     a = a.parse_args()
-    host = os.environ.get("VITA_HOST") or HOST.read_text().strip()
+    host = address()
     ftp = connect(host)
     todo, total = queue.Queue(), 0
     dirs = [a.local] + sorted(d for d in a.local.rglob("*") if d.is_dir())

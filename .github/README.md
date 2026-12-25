@@ -67,6 +67,7 @@ python vita/pack.py --data DATA --build build --out OpenRCT2.vpk
 For tests, the game writes measurements to `stats.txt` every five seconds if `ux0:data/OpenRCT2/debug.txt`
 exists. `ux0:data/OpenRCT2/args.txt` can hold command line arguments, one per line.
 
-`tools` holds the scripts for tests on a real Vita: `upload.py` copies folders over FTP, `stacks.py`
-shows the stacks in a core dump, `rct.py` and `bench.py` start the game and measure its speed. The last
-two need `vita_lab.py`, which is not public.
+`tools` holds the scripts for tests on a real Vita, on which [vitacompanion](https://github.com/devnoname120/vitacompanion)
+has to run: `rct.py` copies, starts and controls the game and takes screenshots, `bench.py` measures its
+speed, `upload.py` copies folders and `stacks.py` shows the stacks in a core dump. Set `VITA_HOST` to the
+address of the Vita.
