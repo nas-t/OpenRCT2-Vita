@@ -31,7 +31,7 @@ set(CMAKE_CXX_FLAGS_RELEASE "${OPTIMISATION} -DNDEBUG")
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS "${ROOT}/src/openrct2/*.cpp")
 file(GLOB_RECURSE UI_SOURCES CONFIGURE_DEPENDS "${ROOT}/src/openrct2-ui/*.cpp")
 list(FILTER CORE_SOURCES EXCLUDE REGEX "_pch\\.cpp$")
-list(FILTER UI_SOURCES EXCLUDE REGEX "_pch\\.cpp$|/opengl/")
+list(FILTER UI_SOURCES EXCLUDE REGEX "_pch\\.cpp$|/engines/opengl/")
 
 execute_process(COMMAND git -C "${ROOT}" describe --tags --abbrev=0 OUTPUT_VARIABLE TAG OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(NOT TAG)
@@ -57,16 +57,18 @@ target_include_directories(orct2 PUBLIC
   "${ROOT}/src" "${ROOT}/src/thirdparty" "${JSON_INCLUDE_DIR}"
   "${VITASDK}/arm-vita-eabi/include/freetype2" "${VITASDK}/arm-vita-eabi/include/SDL2")
 target_compile_definitions(orct2 PUBLIC
-  DEBUG=0 DISABLE_NETWORK DISABLE_HTTP DISABLE_VERSION_CHECKER DISABLE_OPENGL JSON_HAS_FILESYSTEM=0 DOCDIR="app0:doc")
+  DEBUG=0 DISABLE_NETWORK DISABLE_HTTP DISABLE_VERSION_CHECKER JSON_HAS_FILESYSTEM=0 DOCDIR="app0:doc")
 if(ENABLE_SCRIPTING)
   target_sources(orct2 PRIVATE "${ROOT}/src/thirdparty/quickjs-ng/quickjs-amalgam.c")
   target_include_directories(orct2 PUBLIC "${ROOT}/src/thirdparty/quickjs-ng")
   target_compile_definitions(orct2 PUBLIC ENABLE_SCRIPTING)
 endif()
 
+set(VITAGL_LIBRARY "vitaGL" CACHE STRING "Another build of vitaGL, for example one without its start picture")
 add_executable(openrct2 ${UI_SOURCES})
 target_link_libraries(openrct2 PRIVATE
   orct2
+  ${VITAGL_LIBRARY} vitashark SceShaccCgExt mathneon
   SDL2 FLAC vorbisfile vorbis ogg speexdsp
   freetype png16 zip bz2 lzma zstd crypto z
   # libstdc++ refers to it with weak symbols, which would stay empty.
@@ -74,7 +76,8 @@ target_link_libraries(openrct2 PRIVATE
   SceDisplay_stub SceCtrl_stub SceAudio_stub SceAudioIn_stub SceSysmodule_stub SceGxm_stub SceCommonDialog_stub
   SceAppUtil_stub SceAppMgr_stub SceTouch_stub SceHid_stub SceMotion_stub SceIme_stub ScePower_stub SceCamera_stub
   SceProcessmgr_stub SceKernelDmacMgr_stub SceRtc_stub SceNet_stub SceNetCtl_stub SceVshBridge_stub
-  SceIofilemgr_stub SceLibKernel_stub SceSysmem_stub SceKernelThreadMgr_stub)
+  SceIofilemgr_stub SceLibKernel_stub SceSysmem_stub SceKernelThreadMgr_stub
+  SceShaccCg_stub_weak taihen_stub)
 
 # vita-elf-create appends the module info (about 4 KB) to the code segment without checking
 # that it ends before the data segment. Keep a gap, or the build fails depending on the code size.

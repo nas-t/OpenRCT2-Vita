@@ -961,7 +961,12 @@ namespace OpenRCT2::Ui::Windows
                         DrawingEngine dstEngine = static_cast<DrawingEngine>(dropdownIndex);
 
                         Config::Get().general.drawingEngine = dstEngine;
+#ifdef __vita__
+                        // Neither SDL nor vitaGL can take over the GPU from the other one
+                        ContextShowError(STR_RESTART_REQUIRED, kStringIdNone, {});
+#else
                         RefreshVideo();
+#endif
                         Config::Save();
                         invalidate();
                     }

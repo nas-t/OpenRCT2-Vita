@@ -200,6 +200,12 @@ namespace OpenRCT2
         void Save(GameState_t& gameState, IStream& stream, int16_t compressionLevel)
         {
             OrcaStream os(stream, OrcaStream::Mode::writing, compressionLevel);
+            // Growing step by step would need up to twice the memory.
+            static size_t lastLength = 0;
+            constexpr size_t kMoreThanLast = 1024 * 1024;
+            constexpr size_t kOtherThanTiles = 10 * 1024 * 1024;
+            os.reserve(
+                lastLength != 0 ? lastLength + kMoreThanLast : GetTileElements().size() * sizeof(TileElement) + kOtherThanTiles);
 
             auto& header = os.getHeader();
             header.magic = kParkFileMagic;
@@ -224,12 +230,17 @@ namespace OpenRCT2
             ReadWritePluginStorageChunk(gameState, os);
             ReadWritePreviewChunk(gameState, os);
             ReadWritePackedObjectsChunk(os);
+            lastLength = os.getLength();
+            os.finish();
         }
 
         void Save(GameState_t& gameState, const std::string_view path, int16_t compressionLevel)
         {
+            // The file is only touched once everything is ready, so an error can not destroy an older one.
+            MemoryStream ms;
+            Save(gameState, ms, compressionLevel);
             FileStream fs(path, FileMode::write);
-            Save(gameState, fs, compressionLevel);
+            fs.Write(ms.GetData(), ms.GetLength());
         }
 
         ScenarioIndexEntry ReadScenarioChunk()

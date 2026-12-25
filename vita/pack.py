@@ -84,6 +84,9 @@ def main():
             if f.is_file() and not name.startswith(("shaders/", "object/")):
                 z.write(f, "data/" + name)
         z.writestr("data/object.pack", object_pack(a.data))
+        # Compiled by the game on a Vita with libshacccg.suprx, see "OpenGL" in README.md.
+        for f in sorted((ROOT / "vita/shaders").glob("*.bin")):
+            z.write(f, "data/shaders/" + f.name)
     print(f"{a.out}: {a.out.stat().st_size / 1e6:.1f} MB")
 
 

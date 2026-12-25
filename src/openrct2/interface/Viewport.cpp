@@ -1036,6 +1036,11 @@ namespace OpenRCT2
         _paintBatch = true;
     }
 
+    bool ViewportIsBatchOpen()
+    {
+        return _paintBatch;
+    }
+
     void ViewportEndBatch()
     {
         _paintBatch = false;

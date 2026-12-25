@@ -29,8 +29,8 @@
 #include <vector>
 
 #ifdef __vita__
-    #include "../../CursorData.h"
     #include "../../input/VitaInput.h"
+    #include "VitaCursor.h"
 
     #include <openrct2/core/JobPool.h>
     #include <openrct2/interface/Cursors.h>
@@ -39,22 +39,6 @@
 using namespace OpenRCT2;
 using namespace OpenRCT2::Drawing;
 using namespace OpenRCT2::Ui;
-
-#ifdef __vita__
-// These two are system cursors on other platforms. '#' is black and '.' is white.
-static constexpr const char* kArrowCursor[] = {
-    "#               ", "##              ", "#.#             ", "#..#            ", "#...#           ", "#....#          ",
-    "#.....#         ", "#......#        ", "#.......#       ", "#........#      ", "#.........#     ", "#..........#    ",
-    "#......#####    ", "#...#..#        ", "#..# #..#       ", "#.#  #..#       ", "##    #..#      ", "#     #..#      ",
-    "       ##       ",
-};
-static constexpr const char* kHandCursor[] = {
-    "     ##         ", "    #..#        ", "    #..#        ", "    #..#        ", "    #..#        ", "    #..###      ",
-    "    #..#..###   ", "    #..#..#..## ", "    #..#..#..#.#", " ## #..#..#..#.#", "#..##........#.#", "#...#..........#",
-    " #..#..........#", "  #.#..........#", "  #............#", "   #...........#", "   #..........# ", "    #.........# ",
-    "    #........#  ", "    ##########  ",
-};
-#endif
 
 class HardwareDisplayDrawingEngine final : public X8DrawingEngine
 {
@@ -356,40 +340,16 @@ private:
             return;
 
         const auto id = _uiContext.GetCursor();
-        const bool isArrow = id == CursorID::arrow;
-        const bool isHand = id == CursorID::handPoint;
-        const auto* cursor = id < CursorID::count ? getCursorData(id) : nullptr;
-        if (cursor == nullptr && !isArrow && !isHand)
+        if (id >= CursorID::count)
             return;
 
-        constexpr int32_t kSize = kCursorBitWidth;
+        constexpr int32_t kSize = VitaCursor::kSize;
         auto*& texture = _cursorTextures[EnumValue(id)];
         if (texture == nullptr)
         {
-            uint32_t pixels[kSize * kSize]{};
-            const auto drawText = [&pixels](const auto& lines) {
-                int32_t y = 0;
-                for (const char* line : lines)
-                {
-                    for (int32_t x = 0; line[x] != '\0'; x++)
-                        pixels[y * kSize + x] = line[x] == '#' ? 0xFF000000 : (line[x] == '.' ? 0xFFFFFFFF : 0);
-                    y++;
-                }
-            };
-            if (isArrow)
-                drawText(kArrowCursor);
-            else if (isHand)
-                drawText(kHandCursor);
-            else
-            {
-                for (int32_t i = 0; i < kSize * kSize; i++)
-                {
-                    const auto bit = 0x80 >> (i % 8);
-                    const bool black = cursor->Data[i / 8] & bit;
-                    const bool opaque = cursor->Mask[i / 8] & bit;
-                    pixels[i] = black ? 0xFF000000 : (opaque ? 0xFFFFFFFF : 0);
-                }
-            }
+            uint32_t pixels[kSize * kSize];
+            if (!VitaCursor::GetPixels(id, pixels))
+                return;
             texture = SDL_CreateTexture(_sdlRenderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, kSize, kSize);
             if (texture == nullptr)
                 return;
@@ -398,9 +358,7 @@ private:
         }
 
         const auto position = _uiContext.GetCursorPosition();
-        const ScreenCoordsXY hotSpot = isArrow ? ScreenCoordsXY{ 0, 0 }
-            : isHand                           ? ScreenCoordsXY{ 5, 0 }
-                                               : ScreenCoordsXY{ cursor->HotSpot.X, cursor->HotSpot.Y };
+        const auto hotSpot = VitaCursor::GetHotSpot(id);
         const SDL_Rect target{ position.x - hotSpot.x, position.y - hotSpot.y, kSize, kSize };
         SDL_RenderCopy(_sdlRenderer, texture, nullptr, &target);
     }

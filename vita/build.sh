@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds eboot.bin into ../../build. Needs VITASDK with the packages sdl2 libzip
-# zstd freetype flac libogg libvorbis speexdsp libpng zlib, and JSON_DIR with nlohmann/json.
+# zstd freetype flac libogg libvorbis speexdsp libpng zlib vitaGL vitaShaRK
+# libmathneon SceShaccCgExt taihen, and JSON_DIR with nlohmann/json.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)

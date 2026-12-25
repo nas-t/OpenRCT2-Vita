@@ -49,7 +49,7 @@ namespace OpenRCT2
 
     struct StreamWriteBuffer
     {
-        StreamWriteBuffer(IStream& stream, uint64_t length, size_t bufferLength);
+        StreamWriteBuffer(IStream& stream, uint64_t length, size_t bufferLength, bool direct = true);
 
         ~StreamWriteBuffer();
         // not copyable

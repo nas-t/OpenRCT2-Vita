@@ -54,6 +54,9 @@ namespace OpenRCT2
 
         MemoryStream& operator=(MemoryStream&& mv) noexcept;
 
+        // Gets the memory at once if there is enough of it, otherwise the stream grows as usual.
+        void Reserve(size_t capacity);
+
         ///////////////////////////////////////////////////////////////////////////
         // ISteam methods
         ///////////////////////////////////////////////////////////////////////////

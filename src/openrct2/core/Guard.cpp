@@ -29,6 +29,7 @@
 #include "../Version.h"
 #include "Console.hpp"
 #include "Diagnostics.hpp"
+#include "File.h"
 #include "Guard.hpp"
 #include "String.hpp"
 #include "StringBuilder.h"
@@ -36,6 +37,9 @@
 #include <cassert>
 #include <cstdlib>
 #include <format>
+#ifdef __vita__
+    #include <psp2/kernel/processmgr.h>
+#endif
 
 namespace OpenRCT2::Guard
 {
@@ -104,6 +108,15 @@ namespace OpenRCT2::Guard
 
 #if DEBUG > 0
         Debug::Break();
+#endif
+
+#ifdef __vita__
+        // Not abort(): the whole Vita can stop while it writes the core dump of a program that uses the GPU.
+        const auto text = formattedMessage + "\ncalled from "
+            + std::to_string(reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - reinterpret_cast<uintptr_t>(&Assert_VA))
+            + " bytes behind Assert_VA\n";
+        File::WriteAllBytes("ux0:data/OpenRCT2/crash.txt", text.data(), text.size());
+        sceKernelExitProcess(1);
 #endif
 
         switch (_assertBehaviour)

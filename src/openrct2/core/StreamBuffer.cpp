@@ -89,12 +89,12 @@ namespace OpenRCT2
         return { ptr, len };
     }
 
-    StreamWriteBuffer::StreamWriteBuffer(IStream& stream, uint64_t length, size_t bufferLength)
+    StreamWriteBuffer::StreamWriteBuffer(IStream& stream, uint64_t length, size_t bufferLength, bool direct)
     {
         Guard::Assert(bufferLength > 0);
 
         _remaining = length;
-        if (length <= std::numeric_limits<size_t>::max())
+        if (direct && length <= std::numeric_limits<size_t>::max())
             _buffer = static_cast<uint8_t*>(stream.WriteDirectStart(static_cast<size_t>(length)));
 
         if (_buffer == nullptr)

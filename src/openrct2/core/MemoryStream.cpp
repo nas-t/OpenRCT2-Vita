@@ -12,7 +12,9 @@
 #include "Guard.hpp"
 #include "Memory.hpp"
 
+#include <algorithm>
 #include <cinttypes>
+#include <cstdlib>
 #include <cstring>
 
 namespace OpenRCT2
@@ -202,6 +204,17 @@ namespace OpenRCT2
         _dataSize = std::max(_dataSize, _position);
     }
 
+    void MemoryStream::Reserve(size_t capacity)
+    {
+        if (capacity <= _dataCapacity || !_access.has(MemoryAccess::owner))
+            return;
+        if (auto* newData = static_cast<uint8_t*>(std::realloc(_data, capacity)); newData != nullptr)
+        {
+            _data = newData;
+            _dataCapacity = capacity;
+        }
+    }
+
     void MemoryStream::EnsureWriteCapacity(uint64_t length)
     {
         if (_position + static_cast<size_t>(length) > _dataCapacity)
@@ -212,8 +225,20 @@ namespace OpenRCT2
                 size_t newCapacity = std::max(_position + static_cast<size_t>(length), _dataCapacity * 2);
                 newCapacity = std::max<size_t>(newCapacity, 8);
 
+#ifdef __vita__
+                // A large park needs more than 20 MB here, there is no room for the double size next to it.
+                constexpr size_t kMaxGrowth = 2 * 1024 * 1024;
+                newCapacity = std::min(
+                    newCapacity, std::max(_position + static_cast<size_t>(length), _dataCapacity + kMaxGrowth));
+                auto* newData = static_cast<uint8_t*>(std::realloc(_data, newCapacity));
+                if (newData == nullptr)
+                    throw IOException("Out of memory.");
+                _data = newData;
+                _dataCapacity = newCapacity;
+#else
                 _dataCapacity = newCapacity;
                 _data = Memory::Reallocate(_data, _dataCapacity);
+#endif
             }
             else
             {

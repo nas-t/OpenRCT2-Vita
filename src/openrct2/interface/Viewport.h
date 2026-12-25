@@ -169,6 +169,8 @@ namespace OpenRCT2
      */
     void ViewportBeginBatch();
     void ViewportEndBatch();
+    /** Columns of the map may be drawn by other threads at this moment. */
+    bool ViewportIsBatchOpen();
     void ViewportRender(Drawing::RenderTarget& rt, const Viewport* viewport);
 
     CoordsXYZ ViewportAdjustForMapHeight(const ScreenCoordsXY& startCoords, uint8_t rotation);

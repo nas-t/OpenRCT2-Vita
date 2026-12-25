@@ -60,5 +60,7 @@ for tid, nm, stop, pc in ths:
     inside = {a: w[2] for _, a in found if (w := where(a)) and w[1] == 0 and base[0] <= a < base[0] + base[1]}
     names = symbols(sorted(set(inside.values())))
     print(f"== thread {tid:x} {nm} stop reason {stop:x}")
+    if stop:
+        print("  " + " ".join(f"r{i}={x:x}" for i, x in enumerate(r[:13])))
     for label, a in found[:70]:
         print(f"  {label:8} {names[inside[a]][:200] if a in inside else where(a)}")

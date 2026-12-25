@@ -157,7 +157,8 @@ namespace OpenRCT2::Compression
             throw IOException("Not Enough Data to Compress");
 
         StreamReadBuffer sourceBuf(source, sourceLength, ZSTD_CStreamInSize());
-        StreamWriteBuffer destBuf(dest, zstdCompressBound(sourceLength), ZSTD_CStreamOutSize());
+        // Not direct, a stream in memory would allocate the bound, and that is more than the uncompressed size.
+        StreamWriteBuffer destBuf(dest, zstdCompressBound(sourceLength), ZSTD_CStreamOutSize(), false);
         unsigned metaFlags = static_cast<unsigned>(metadata);
 
         const auto deleter = [](ZSTD_CCtx* ptr) { ZSTD_freeCCtx(ptr); };

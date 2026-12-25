@@ -42,11 +42,24 @@ The map does not scroll at the edge of the screen, but that can be turned on in 
 
 Text is entered with the keyboard of the system, which opens by itself.
 
+## OpenGL
+
+"OpenGL" in the options for the display chooses a second renderer that uses the GPU through
+[vitaGL](https://github.com/Rinnegatamante/vitaGL). It draws exactly the same picture. The change needs a
+restart of the game. If OpenGL can not start, the game goes back to the software renderer.
+
+`vita/shaders` holds the compiled shaders, and the package contains them. Only after a change to their source
+the game needs `libshacccg.suprx` to compile them again. That file belongs to Sony and is not included;
+[ShaRKBR33D](https://github.com/Rinnegatamante/ShaRKBR33D) can put it into `ur0:data/`. The game stores the new
+files in `ux0:data/OpenRCT2/shaders/`, from where they have to be copied to `vita/shaders`.
+
 ## Limits
 
-- Original parks reach the 40 pictures per second of the game, with windows open in the largest ones about 30.
-  Huge community parks stay below that: one with 1900 guests runs at full game speed with about 19.
-- No multiplayer and no OpenGL renderer.
+- Original parks reach the 40 pictures per second of the game. With windows open in the largest ones, the
+  software renderer shows about 30 and OpenGL 40. Huge community parks stay below that: one with 1900 guests
+  runs at full game speed with about 14 to 20 pictures in software and 28 to 40 with OpenGL.
+- Zoomed out as far as possible, both renderers show only 5 to 8 pictures per second in large parks.
+- No multiplayer.
 - Japanese, Korean, Chinese and Arabic need TrueType fonts that you put into
   `ux0:data/OpenRCT2/font/`, with the file names that OpenRCT2 uses on Windows
   (for example `msgothic.ttc`).
@@ -54,8 +67,8 @@ Text is entered with the keyboard of the system, which opens by itself.
 ## Building
 
 Needs [VitaSDK](https://vitasdk.org) with the packages `sdl2 libzip zstd freetype flac libogg
-libvorbis speexdsp libpng zlib`, the headers of [nlohmann/json](https://github.com/nlohmann/json),
-CMake, make and Python with Pillow.
+libvorbis speexdsp libpng zlib vitaGL vitaShaRK libmathneon SceShaccCgExt taihen`, the headers of
+[nlohmann/json](https://github.com/nlohmann/json), CMake, make and Python with Pillow.
 
 ```
 VITASDK=... JSON_DIR=... BUILD_DIR=build sh vita/build.sh
@@ -69,5 +82,5 @@ exists. `ux0:data/OpenRCT2/args.txt` can hold command line arguments, one per li
 
 `tools` holds the scripts for tests on a real Vita, on which [vitacompanion](https://github.com/devnoname120/vitacompanion)
 has to run: `rct.py` copies, starts and controls the game and takes screenshots, `bench.py` measures its
-speed, `upload.py` copies folders and `stacks.py` shows the stacks in a core dump. Set `VITA_HOST` to the
-address of the Vita.
+speed, `compare.py` draws the same moment with both renderers and counts the pixels that differ, `upload.py`
+copies folders and `stacks.py` shows the stacks in a core dump. Set `VITA_HOST` to the address of the Vita.

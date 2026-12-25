@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <exception>
 #include <optional>
 #include <sfl/small_vector.hpp>
 #include <span>
@@ -75,6 +76,8 @@ namespace OpenRCT2
         MemoryStream _buffer;
         ChunkEntry _currentChunk;
         int16_t _compressionLevel;
+        int _exceptions = std::uncaught_exceptions();
+        bool _finished = false;
 
     public:
         OrcaStream(IStream& stream, const Mode mode, int16_t compressionLevel = Compression::kNoCompressionLevel)
@@ -145,8 +148,27 @@ namespace OpenRCT2
 
         ~OrcaStream()
         {
-            if (_mode == Mode::writing)
+            // An error while writing leaves nothing that is worth to be stored.
+            if (std::uncaught_exceptions() == _exceptions)
+                finish();
+        }
+
+        void reserve(size_t length)
+        {
+            _buffer.Reserve(length);
+        }
+
+        size_t getLength() const
+        {
+            return static_cast<size_t>(_buffer.GetLength());
+        }
+
+        // Stores everything. Without this call the destructor does it, but that one can not report an error.
+        void finish()
+        {
+            if (_mode == Mode::writing && !_finished)
             {
+                _finished = true;
                 _header.numChunks = static_cast<uint32_t>(_chunks.size());
                 _header.uncompressedSize = _buffer.GetLength();
                 _header.compressedSize = _buffer.GetLength();
