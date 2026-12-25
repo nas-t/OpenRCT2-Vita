@@ -137,6 +137,11 @@ void Painter::PaintFPS(RenderTarget& rt)
     {
         screenCoords.y = kTopToolbarHeight + 3;
     }
+#ifdef __vita__
+    // The toolbar needs the whole width, and below it are the titles of windows. So above the date.
+    if (!isTitle)
+        screenCoords = { _uiContext.GetWidth() - stringWidth - 5, _uiContext.GetHeight() - 32 - 14 };
+#endif
 
     drawText(rt, screenCoords, buffer, { OpenRCT2::Drawing::Colour::white });
 

@@ -34,14 +34,28 @@ Configuration, saved games and logs are in `ux0:data/OpenRCT2/`.
 | Select | map |
 | Touch screen | tap: left click, double tap: right click, two fingers: zoom |
 
+The options for the controls have two sliders for the sticks under "Gamepad": the sensitivity is the speed of the
+cursor, 150 % by default, and the dead zone is the part around the centre that has no effect.
+
+A stall can not be placed on a path by accident. The original game puts it right above the path in this case, where
+it looks as if it was drawn in the wrong order. Hold R to choose the height if you want that.
+
 The map does not scroll at the edge of the screen, but that can be turned on in the options.
 
 Text is entered with the keyboard of the system, which opens by itself.
 
+## Size of text and icons
+
+"Window scale factor" in the options for the display has the values 1.00, 1.25 and 1.50, and 1.50 is the default. The
+map is enlarged too, so zoom out for a better overview. While a window is open that would not fit on the screen, for
+example the one for building paths, the game chooses a smaller size by itself.
+
+"Show FPS" on the same page shows the pictures per second above the date. It is off by default.
+
 ## OpenGL
 
-"OpenGL" in the options for the display chooses a second renderer that uses the GPU through
-[vitaGL](https://github.com/Rinnegatamante/vitaGL). It draws exactly the same picture. The change needs a
+The game uses the GPU through [vitaGL](https://github.com/Rinnegatamante/vitaGL). In the options for the display,
+the software renderer can be chosen instead. It draws exactly the same picture. The change needs a
 restart of the game. If OpenGL can not start, the game goes back to the software renderer.
 
 `vita/shaders` holds the compiled shaders, and the package contains them. Only after a change to their source

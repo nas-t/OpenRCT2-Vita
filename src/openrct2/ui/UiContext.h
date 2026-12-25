@@ -114,6 +114,8 @@ namespace OpenRCT2
             virtual void* GetWindow() = 0;
             virtual int32_t GetWidth() = 0;
             virtual int32_t GetHeight() = 0;
+            /** Pixels of the window for each pixel of the game. */
+            virtual float GetScale() = 0;
             virtual ScaleQuality GetScaleQuality() = 0;
             virtual void SetFullscreenMode(FullscreenMode mode) = 0;
             virtual const std::vector<Resolution>& GetFullscreenResolutions() = 0;

@@ -85,6 +85,25 @@ namespace OpenRCT2
     static std::vector<TileElement> _tileElementsStash;
     static size_t _tileElementsInUse;
     static size_t _tileElementsInUseStash;
+
+    /**
+     * The tiles outside the map are all the same and nobody changes them. They share this element, as one for each
+     * of the 1001 x 1001 tiles needs 16 MB, no matter how small the map is.
+     */
+    static TileElement _sharedTile;
+    static TileElement _sharedTileStash;
+
+    // Some tiles more than the map has, as the tiles at its edge are extended when it grows.
+    static bool NeedsOwnElements(int32_t x, int32_t y, const TileCoordsXY& mapSize)
+    {
+        constexpr int32_t kMargin = 4;
+        return x < mapSize.x + kMargin && y < mapSize.y + kMargin;
+    }
+
+    static size_t GetCapacityToBuild(size_t numElements)
+    {
+        return numElements + numElements / 4 + 32 * 1024;
+    }
     static TileCoordsXY _mapSizeStash;
 
     void StashMap()
@@ -94,6 +113,7 @@ namespace OpenRCT2
         _tileIndexStash = std::move(_tileIndex);
         _tileElementsStash = std::move(gameState.tileElements);
         _mapSizeStash = gameState.mapSize;
+        _sharedTileStash = _sharedTile;
         _tileElementsInUseStash = _tileElementsInUse;
     }
 
@@ -104,6 +124,7 @@ namespace OpenRCT2
         _tileIndex = std::move(_tileIndexStash);
         gameState.tileElements = std::move(_tileElementsStash);
         gameState.mapSize = _mapSizeStash;
+        _sharedTile = _sharedTileStash;
         _tileElementsInUse = _tileElementsInUseStash;
     }
 
@@ -131,10 +152,44 @@ namespace OpenRCT2
     void SetTileElements(GameState_t& gameState, std::vector<TileElement>&& tileElements)
     {
         PathFinding::LayoutChanged();
-        gameState.tileElements = std::move(tileElements);
-        _tileIndex = TilePointerIndex<TileElement>(
-            kMaximumMapSizeTechnical, gameState.tileElements.data(), gameState.tileElements.size());
-        _tileElementsInUse = gameState.tileElements.size();
+        const auto all = std::move(tileElements);
+        gameState.tileElements = {};
+
+        // The tile in the last corner is what all others outside the map are compared with.
+        _sharedTile = all.back();
+        const bool canShare = all.size() < 2 || all[all.size() - 2].isLastForTile();
+        const auto visitOwnTiles = [&](auto visit) {
+            size_t begin = 0;
+            for (int32_t y = 0; y < kMaximumMapSizeTechnical; y++)
+            {
+                for (int32_t x = 0; x < kMaximumMapSizeTechnical; x++)
+                {
+                    auto end = begin;
+                    while (!all[end++].isLastForTile())
+                    {
+                    }
+                    if (!canShare || end - begin != 1 || NeedsOwnElements(x, y, gameState.mapSize)
+                        || std::memcmp(&all[begin], &_sharedTile, sizeof(TileElement)) != 0)
+                    {
+                        visit(TileCoordsXY{ x, y }, begin, end);
+                    }
+                    begin = end;
+                }
+            }
+        };
+
+        size_t numElements = 0;
+        visitOwnTiles([&](const TileCoordsXY&, size_t begin, size_t end) { numElements += end - begin; });
+
+        std::vector<TileElement> own;
+        own.reserve(GetCapacityToBuild(numElements));
+        _tileIndex.Fill(kMaximumMapSizeTechnical, &_sharedTile);
+        visitOwnTiles([&](const TileCoordsXY& tile, size_t begin, size_t end) {
+            _tileIndex.SetTile(tile, own.data() + own.size());
+            own.insert(own.end(), all.begin() + begin, all.begin() + end);
+        });
+        gameState.tileElements = std::move(own);
+        _tileElementsInUse = numElements;
     }
 
     static TileElement GetDefaultSurfaceElement(Drawing::Colour colour = Drawing::Colour::black)
@@ -155,15 +210,15 @@ namespace OpenRCT2
         return el;
     }
 
-    std::vector<TileElement> GetReorganisedTileElementsWithoutGhosts()
+    void VisitReorganisedTileElementsWithoutGhosts(const std::function<void(std::span<const TileElement>)>& visit)
     {
-        std::vector<TileElement> newElements;
-        newElements.reserve(std::max(kMinTileElements, getGameState().tileElements.size()));
+        constexpr size_t kBlockSize = 4096;
+        std::vector<TileElement> block;
         for (int32_t y = 0; y < kMaximumMapSizeTechnical; y++)
         {
             for (int32_t x = 0; x < kMaximumMapSizeTechnical; x++)
             {
-                auto oldSize = newElements.size();
+                const auto oldSize = block.size();
 
                 // Add all non-ghost elements
                 const auto* element = MapGetFirstElementAt(TileCoordsXY{ x, y });
@@ -173,52 +228,90 @@ namespace OpenRCT2
                     {
                         if (!element->isGhost())
                         {
-                            newElements.push_back(*element);
+                            block.push_back(*element);
                         }
                     } while (!(element++)->isLastForTile());
                 }
 
                 // Insert default surface element if no elements were added
-                auto newSize = newElements.size();
-                if (oldSize == newSize)
+                if (block.size() == oldSize)
                 {
-                    newElements.push_back(GetDefaultSurfaceElement());
+                    block.push_back(GetDefaultSurfaceElement());
                 }
 
                 // Ensure last element of tile has last flag set
-                auto& lastEl = newElements.back();
-                lastEl.setLastForTile(true);
+                block.back().setLastForTile(true);
+
+                if (block.size() >= kBlockSize)
+                {
+                    visit(block);
+                    block.clear();
+                }
             }
         }
-        return newElements;
+        visit(block);
+    }
+
+    // Gives all tiles up to the map size elements of their own.
+    static void ReorganiseTileElements(GameState_t& gameState, size_t capacity, const TileCoordsXY& mapSize)
+    {
+        ContextSetCurrentCursor(CursorID::zzz);
+        PathFinding::LayoutChanged();
+
+        const auto visitOwnTiles = [&mapSize](auto visit) {
+            for (int32_t y = 0; y < kMaximumMapSizeTechnical; y++)
+            {
+                for (int32_t x = 0; x < kMaximumMapSizeTechnical; x++)
+                {
+                    const auto* element = MapGetFirstElementAt(TileCoordsXY{ x, y });
+                    if (element != &_sharedTile || NeedsOwnElements(x, y, mapSize))
+                        visit(TileCoordsXY{ x, y }, element);
+                }
+            }
+        };
+
+        // The elements must not move any more after the index points to them, so count them first.
+        size_t numElements = 0;
+        visitOwnTiles([&](const TileCoordsXY&, const TileElement* element) {
+            do
+            {
+                numElements++;
+            } while (element != nullptr && !(element++)->isLastForTile());
+        });
+
+        std::vector<TileElement> newElements;
+        newElements.reserve(std::max({ kMinTileElements, capacity, numElements }));
+        visitOwnTiles([&](const TileCoordsXY& tile, const TileElement* element) {
+            auto* first = newElements.data() + newElements.size();
+            if (element == nullptr)
+            {
+                newElements.push_back(GetDefaultSurfaceElement());
+            }
+            else
+            {
+                do
+                {
+                    newElements.push_back(*element);
+                } while (!(element++)->isLastForTile());
+            }
+            _tileIndex.SetTile(tile, first);
+        });
+
+        gameState.tileElements = std::move(newElements);
+        _tileElementsInUse = gameState.tileElements.size();
     }
 
     static void ReorganiseTileElements(GameState_t& gameState, size_t capacity)
     {
-        ContextSetCurrentCursor(CursorID::zzz);
+        ReorganiseTileElements(gameState, capacity, gameState.mapSize);
+    }
 
-        std::vector<TileElement> newElements;
-        newElements.reserve(std::max(kMinTileElements, capacity));
-        for (int32_t y = 0; y < kMaximumMapSizeTechnical; y++)
-        {
-            for (int32_t x = 0; x < kMaximumMapSizeTechnical; x++)
-            {
-                const auto* element = MapGetFirstElementAt(TileCoordsXY{ x, y });
-                if (element == nullptr)
-                {
-                    newElements.push_back(GetDefaultSurfaceElement());
-                }
-                else
-                {
-                    do
-                    {
-                        newElements.push_back(*element);
-                    } while (!(element++)->isLastForTile());
-                }
-            }
-        }
-
-        SetTileElements(gameState, std::move(newElements));
+    void MapPrepareForSize(const TileCoordsXY& mapSize)
+    {
+        auto& gameState = getGameState();
+        const auto size = TileCoordsXY{ std::max(mapSize.x, gameState.mapSize.x), std::max(mapSize.y, gameState.mapSize.y) };
+        const auto numTiles = static_cast<size_t>(size.x) * size.y;
+        ReorganiseTileElements(gameState, GetCapacityToBuild(std::max(numTiles, _tileElementsInUse)), size);
     }
 
     static void ReorganiseTileElements(size_t capacity)
@@ -264,7 +357,7 @@ namespace OpenRCT2
         // Capacity must increase to handle the space (Note capacity can go above kMaxTileElements)
 #ifdef __vita__
         // The old and the new elements have to fit into the memory at the same time.
-        auto newCapacity = gameState.tileElements.capacity() + gameState.tileElements.capacity() / 4 + totalElementsRequired;
+        auto newCapacity = GetCapacityToBuild(gameState.tileElements.capacity() + totalElementsRequired);
 #else
         auto newCapacity = gameState.tileElements.capacity() * 2;
 #endif
@@ -448,10 +541,11 @@ namespace OpenRCT2
      */
     void MapInit(const TileCoordsXY& size, Drawing::Colour surfaceColour1)
     {
-        auto numTiles = kMaximumMapSizeTechnical * kMaximumMapSizeTechnical;
-
         auto& gameState = getGameState();
-        SetTileElements(gameState, std::vector<TileElement>(numTiles, GetDefaultSurfaceElement(surfaceColour1)));
+        gameState.tileElements = {};
+        _sharedTile = GetDefaultSurfaceElement(surfaceColour1);
+        _tileIndex.Fill(kMaximumMapSizeTechnical, &_sharedTile);
+        ReorganiseTileElements(gameState, GetCapacityToBuild(static_cast<size_t>(size.x) * size.y), size);
 
         gameState.grassSceneryTileLoopPosition = 0;
         gameState.widePathTileLoopPosition = {};
@@ -522,6 +616,7 @@ namespace OpenRCT2
         {
             element.setGhost(false);
         }
+        _sharedTile.setGhost(false);
     }
 
     /**
@@ -1014,6 +1109,9 @@ namespace OpenRCT2
      */
     void TileElementRemove(TileElement* tileElement)
     {
+        if (tileElement == &_sharedTile)
+            return;
+
         PathFinding::LayoutChanged();
         // Replace Nth element by (N+1)th element.
         // This loop will make tileElement point to the old last element position,
@@ -1129,6 +1227,19 @@ namespace OpenRCT2
         return &gameState.tileElements[oldSize];
     }
 
+    void MapGiveTileOwnElements(const CoordsXY& loc)
+    {
+        const auto tile = TileCoordsXY(loc);
+        if (MapGetFirstElementAt(tile) != &_sharedTile)
+            return;
+
+        if (auto* element = AllocateTileElements(0, 1); element != nullptr)
+        {
+            *element = _sharedTile;
+            _tileIndex.SetTile(tile, element);
+        }
+    }
+
     /**
      *
      *  rct2: 0x0068B1F6
@@ -1144,6 +1255,15 @@ namespace OpenRCT2
         if (newTileElement == nullptr)
         {
             return nullptr;
+        }
+
+        // The elements of the tile are marked as unused below, which must not happen to the shared one.
+        TileElement copyOfShared;
+        if (originalTileElement == &_sharedTile)
+        {
+            copyOfShared = _sharedTile;
+            originalTileElement = &copyOfShared;
+            _tileElementsInUse++;
         }
 
         // Set tile index pointer to point to new element block

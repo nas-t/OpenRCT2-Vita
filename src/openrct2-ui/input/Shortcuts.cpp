@@ -459,6 +459,10 @@ static void ShortcutOpenSceneryPicker()
 static void ShortcutScaleUp()
 {
     Config::Get().general.windowScale += 0.25f;
+#ifdef __vita__
+    // The bars of the game need a width of 640 pixels.
+    Config::Get().general.windowScale = std::min(1.5f, Config::Get().general.windowScale);
+#endif
     Config::Save();
     Drawing::GfxInvalidateScreen();
     ContextTriggerResize();
@@ -468,7 +472,11 @@ static void ShortcutScaleUp()
 static void ShortcutScaleDown()
 {
     Config::Get().general.windowScale -= 0.25f;
+#ifdef __vita__
+    Config::Get().general.windowScale = std::max(1.0f, Config::Get().general.windowScale);
+#else
     Config::Get().general.windowScale = std::max(0.5f, Config::Get().general.windowScale);
+#endif
     Config::Save();
     Drawing::GfxInvalidateScreen();
     ContextTriggerResize();

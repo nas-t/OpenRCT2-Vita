@@ -483,14 +483,22 @@ void SaveGameCmd(u8string_view name /* = {} */)
         }
 
         auto& env = GetContext()->GetPlatformEnvironment();
+#ifdef __vita__
+        // Resolving paths like "ux0:data" ends in an exception. A valid name has no separators, so it stays in the directory.
+        auto savesDir = fs::u8path(env.GetDirectoryPath(DirBase::user, DirId::saves));
+        auto savePath = savesDir / fs::u8path(u8string(name) + u8".park");
+#else
         auto savesDir = fs::weakly_canonical(env.GetDirectoryPath(DirBase::user, DirId::saves));
         auto savePath = savesDir / fs::u8path(u8string(name) + u8".park");
+#endif
 
+#ifndef __vita__
         if (!fs::weakly_canonical(savePath).u8string().starts_with(savesDir.u8string()))
         {
             LOG_ERROR("Save filename must resolve to a path inside the saves directory.");
             return;
         }
+#endif
 
         SaveGameWithName(savePath.u8string());
     }

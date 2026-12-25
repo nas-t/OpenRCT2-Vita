@@ -29,6 +29,7 @@
 #include <openrct2/interface/Cursors.h>
 #include <openrct2/interface/Viewport.h>
 #include <openrct2/interface/WindowTypes.h>
+#include <openrct2/ui/UiContext.h>
 #include <openrct2/ui/WindowManager.h>
 #include <openrct2/world/Map.h>
 #include <optional>
@@ -226,10 +227,9 @@ namespace OpenRCT2
         auto* windowMgr = GetWindowManager();
         windowMgr->InvalidateByNumber(w->classification, w->number);
 
-        ScreenCoordsXY fixedCursorPosition = {
-            static_cast<int32_t>(std::ceil(gInputDragLast.x * Config::Get().general.windowScale)),
-            static_cast<int32_t>(std::ceil(gInputDragLast.y * Config::Get().general.windowScale))
-        };
+        const float scale = GetContext()->GetUiContext().GetScale();
+        ScreenCoordsXY fixedCursorPosition = { static_cast<int32_t>(std::ceil(gInputDragLast.x * scale)),
+                                               static_cast<int32_t>(std::ceil(gInputDragLast.y * scale)) };
 
         ContextSetCursorPosition(fixedCursorPosition);
     }

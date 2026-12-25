@@ -124,6 +124,9 @@ namespace
     };
     static_assert(sizeof(Vertex) == 20 && offsetof(Vertex, x) > offsetof(Vertex, u));
 
+    constexpr uint32_t kScreenWidth = 960;
+    constexpr uint32_t kScreenHeight = 544;
+
     struct ScreenVertex
     {
         float x, y, u, v;
@@ -243,6 +246,19 @@ float4 main(float2 vUv : TEXCOORD0, uniform sampler2D uTexture, uniform sampler2
 }
 )";
 
+    // Enlarges without blur and without some pixels being larger than others. uSize: size of the texture, 0.5 / scale, scale
+    constexpr const char* kEnlargeShader = R"(
+float4 main(float2 vUv : TEXCOORD0, uniform sampler2D uTexture, uniform float4 uSize) : COLOR
+{
+    float2 p = vUv * uSize.xy;
+    float2 pixel = floor(p);
+    float2 d = p - pixel - 0.5;
+    float edge = 0.5 - uSize.z;
+    float2 inside = (d - clamp(d, -edge, edge)) * uSize.w + 0.5;
+    return tex2D(uTexture, (pixel + inside) / uSize.xy);
+}
+)";
+
     constexpr const char* kWeatherShader = R"(
 float4 main(float2 vUv : TEXCOORD0, uniform sampler2D uTexture, uniform sampler2D uColours) : COLOR
 {
@@ -308,6 +324,7 @@ float4 main(float2 vUv : TEXCOORD0, uniform sampler2D uTexture, uniform sampler2
         { "plain", kPlainShader },   { "remap", kRemapShader },         { "mask", kMaskShader },
         { "hatch", kHatchShader },   { "filter", kFilterShader },       { "blendtext", kBlendTextShader },
         { "copy", kCopyShader },     { "show", kShowShader },           { "weather", kWeatherShader },
+        { "enlarge", kEnlargeShader },
     };
 
     class Program
@@ -1188,10 +1205,14 @@ class VitaGLDrawingEngine final : public X8DrawingEngine
     Program _copyProgram;
     Program _showProgram;
     Program _weatherProgram;
+    Program _enlargeProgram;
+    GLint _enlargeSize = -1;
 
     GLuint _pictures[2]{}; // the current one and one to copy it to, when it moves
     GLuint _framebuffers[2]{};
     int32_t _current = 0;
+    GLuint _shownPicture = 0; // with colours, only if the picture has to be enlarged
+    GLuint _shownFramebuffer = 0;
     GLuint _paletteTexture = 0;
     GLuint _colourTexture = 0;
     GLuint _vertexBuffer = 0;
@@ -1230,7 +1251,7 @@ public:
         // The heap of the game already has nearly all of the normal memory, but the video memory is unused.
         vglSetParamBufferSize(6 * 1024 * 1024);
         vglUseTripleBuffering(GL_FALSE);
-        vglInitWithCustomThreshold(0, 960, 544, 12 * 1024 * 1024, 0, 0, kDialogMemory, SCE_GXM_MULTISAMPLE_NONE);
+        vglInitWithCustomThreshold(0, kScreenWidth, kScreenHeight, 12 * 1024 * 1024, 0, 0, kDialogMemory, SCE_GXM_MULTISAMPLE_NONE);
 
         // vitaGL can not be ended, so SDL can not draw any more from here on.
         try
@@ -1259,6 +1280,8 @@ public:
         _copyProgram.Create(kVertexSources[1], kFragmentSources[6], { "aPosition", "aUv" });
         _showProgram.Create(kVertexSources[1], kFragmentSources[7], { "aPosition", "aUv" });
         _weatherProgram.Create(kVertexSources[1], kFragmentSources[8], { "aPosition", "aUv" });
+        _enlargeProgram.Create(kVertexSources[1], kFragmentSources[9], { "aPosition", "aUv" });
+        _enlargeSize = _enlargeProgram.GetUniform("uSize");
 
         glGenBuffers(1, &_vertexBuffer);
         glGenBuffers(1, &_indexBuffer);
@@ -1296,6 +1319,12 @@ public:
             glDeleteFramebuffers(2, _framebuffers);
             glDeleteTextures(2, _pictures);
         }
+        if (_shownPicture != 0)
+        {
+            glDeleteFramebuffers(1, &_shownFramebuffer);
+            glDeleteTextures(1, &_shownPicture);
+            _shownPicture = 0;
+        }
         glActiveTexture(GL_TEXTURE0);
         glGenFramebuffers(2, _framebuffers);
         for (int32_t i = 0; i < 2; i++)
@@ -1305,6 +1334,17 @@ public:
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, _pictures[i], 0);
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                 LOG_ERROR("OpenGL can not draw to the picture");
+        }
+        if (width != kScreenWidth)
+        {
+            _shownPicture = CreateTexture(GL_RGBA, width, height, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glGenFramebuffers(1, &_shownFramebuffer);
+            glBindFramebuffer(GL_FRAMEBUFFER, _shownFramebuffer);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, _shownPicture, 0);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                LOG_ERROR("OpenGL can not draw to the enlarged picture");
         }
         _context.BeginDraw();
         _context.GetCommands().clear();
@@ -1410,7 +1450,7 @@ private:
 
     /**
      * For tests: if compare.txt exists, the same moment is drawn by both renderers. The files get the picture as it
-     * was on the screen, the one of the software renderer, a new one of this renderer, and the colours.
+     * was on the screen, the one of the software renderer, a new one of this renderer, the colours and the size.
      */
     void CompareIfWanted()
     {
@@ -1450,6 +1490,9 @@ private:
 
         const auto* colours = reinterpret_cast<const uint8_t*>(_colours.data());
         result.insert(result.end(), colours, colours + sizeof(_colours));
+        const uint32_t size[] = { _width, _height };
+        const auto* sizeBytes = reinterpret_cast<const uint8_t*>(size);
+        result.insert(result.end(), sizeBytes, sizeBytes + sizeof(size));
         File::WriteAllBytes("ux0:data/OpenRCT2/compare.bin", result.data(), result.size());
         File::Delete(kRequest);
     }
@@ -1631,8 +1674,17 @@ private:
     void Show()
     {
         VITA_MEASURE(present);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, 960, 544);
+        const bool isEnlarged = _shownPicture != 0;
+        if (isEnlarged)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, _shownFramebuffer);
+            glViewport(0, 0, _width, _height);
+        }
+        else
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, kScreenWidth, kScreenHeight);
+        }
         glDisable(GL_DEPTH_TEST);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, _colourTexture);
@@ -1648,6 +1700,16 @@ private:
 
         ShowWeather();
         ShowCursor();
+        if (isEnlarged)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, kScreenWidth, kScreenHeight);
+            glBindTexture(GL_TEXTURE_2D, _shownPicture);
+            _enlargeProgram.Use();
+            const float scale = static_cast<float>(kScreenWidth) / _width;
+            glUniform4f(_enlargeSize, static_cast<float>(_width), static_cast<float>(_height), 0.5f / scale, scale);
+            DrawArea(0, 0, _width, _height, 0, 1, 1, 0);
+        }
         vglSwapBuffers(GL_TRUE); // with the keyboard of the system, if it is open
     }
 
@@ -1696,7 +1758,7 @@ private:
             texture = CreateTexture(GL_RGBA, kSize, kSize, pixels);
         }
         glBindTexture(GL_TEXTURE_2D, texture);
-        const auto position = _uiContext.GetCursorPosition() - VitaCursor::GetHotSpot(id);
+        const auto position = ContextGetCursorPositionScaled() - VitaCursor::GetHotSpot(id);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         _copyProgram.Use();

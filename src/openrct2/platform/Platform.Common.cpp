@@ -192,7 +192,11 @@ namespace OpenRCT2::Platform
 #ifndef __ANDROID__
     float GetDefaultScale()
     {
+#ifdef __vita__
+        return 1.5f; // text and icons would be too small to read on the 5 inch screen
+#else
         return 1;
+#endif
     }
 #endif
 

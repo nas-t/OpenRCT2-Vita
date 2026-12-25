@@ -55,6 +55,10 @@ namespace OpenRCT2::Ui
         {
             return 0;
         }
+        float GetScale() override
+        {
+            return 1;
+        }
         ScaleQuality GetScaleQuality() override
         {
             return ScaleQuality::nearestNeighbour;

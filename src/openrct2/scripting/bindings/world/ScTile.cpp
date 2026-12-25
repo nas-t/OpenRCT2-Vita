@@ -44,6 +44,7 @@ namespace OpenRCT2::Scripting
     {
         auto array = JS_NewArray(ctx);
         auto coords = GetCoordinates(thisValue);
+        MapGiveTileOwnElements(coords);
         auto first = MapGetFirstElementAt(coords);
         auto currentNumElements = GetNumElements(first);
         if (currentNumElements != 0)
@@ -79,6 +80,7 @@ namespace OpenRCT2::Scripting
             auto dataSize = static_cast<size_t>(dataLength);
             auto* array = JS_GetUint8Array(ctx, &dataSize, jsValue);
             auto numElements = dataLength / sizeof(TileElement);
+            MapGiveTileOwnElements(coords);
             if (numElements == 0)
             {
                 MapSetTileElement(TileCoordsXY(coords), nullptr);
@@ -124,6 +126,7 @@ namespace OpenRCT2::Scripting
     {
         JS_UNPACK_UINT32(index, ctx, argv[0]);
         auto coords = GetCoordinates(thisValue);
+        MapGiveTileOwnElements(coords);
         auto first = MapGetFirstElementAt(coords);
         if (static_cast<size_t>(index) < GetNumElements(first))
         {

@@ -25,8 +25,8 @@ namespace OpenRCT2::Ui::VitaInput
     /** Without enabled, the buttons belong to a dialog of the system. */
     void Poll(bool enabled);
 
-    /** Distance to scroll the view since the last call, from the right stick. */
-    ScreenCoordsXY TakeScroll();
+    /** Distance to scroll the view since the last call, from the right stick, in pixels of the game. */
+    ScreenCoordsXY TakeScroll(float scale);
 
     /** Modifier keys that the shoulder buttons stand for, as SDL KMOD_ flags. */
     int32_t GetModifiers();

@@ -3319,6 +3319,22 @@ namespace OpenRCT2::Ui::Windows
      *
      *  rct2: 0x006CC6A8
      */
+    /**
+     * How often a height is tried, 8 units higher each time, until there is room for the piece.
+     *
+     * A stall that is put on a path would end up right above it, where nobody can use it. From most angles it
+     * looks as if it stood next to the path and was drawn in the wrong order. With a finger or a stick this
+     * happens all the time, so on the Vita a stall only goes above something if a height was chosen.
+     */
+    static int32_t GetNumHeightAttempts(const Ride& ride, const CoordsXY& position, int32_t z)
+    {
+#ifdef __vita__
+        if (_trackPlaceZ == 0 && ride.getRideTypeDescriptor().flags.has(RtdFlag::isShopOrFacility))
+            return std::max((MapGetHighestZ(position) - z) / kCoordsZStep + 1, 1);
+#endif
+        return z <= kMaximumTrackHeight ? ((kMaximumTrackHeight - z) / kCoordsZStep + 1) : 2;
+    }
+
     void RideConstructionToolupdateConstruct(const ScreenCoordsXY& screenCoords)
     {
         int32_t z;
@@ -3417,7 +3433,7 @@ namespace OpenRCT2::Ui::Windows
 
         _previousTrackPiece = _currentTrackBegin;
         // search for appropriate z value for ghost, up to max ride height
-        int numAttempts = (z <= kMaximumTrackHeight ? ((kMaximumTrackHeight - z) / kCoordsZStep + 1) : 2);
+        const int numAttempts = GetNumHeightAttempts(*ride, *mapCoords, z);
 
         if (rtd.specialType == RtdSpecialType::maze)
         {
@@ -3648,7 +3664,7 @@ namespace OpenRCT2::Ui::Windows
         }
 
         // search for z value to build at, up to max ride height
-        int numAttempts = (z <= kMaximumTrackHeight ? ((kMaximumTrackHeight - z) / kCoordsZStep + 1) : 2);
+        const int numAttempts = GetNumHeightAttempts(*ride, mapCoords, z);
 
         const auto& rtd = ride->getRideTypeDescriptor();
         if (rtd.specialType == RtdSpecialType::maze)

@@ -50,7 +50,20 @@ namespace OpenRCT2
         if (tileX >= kMaximumMapSizeTechnical || tileY >= kMaximumMapSizeTechnical)
             return kSpatialIndexNullBucket;
 
-        return tileX * kMaximumMapSizeTechnical + tileY;
+        return (tileX << kSpatialIndexBits) | tileY;
+    }
+
+    static constexpr uint32_t GetSpatialBlock(uint32_t spatialIndex)
+    {
+        constexpr uint32_t kMask = (1u << (kSpatialIndexBits - kSpatialBlockBits)) - 1;
+        const auto x = spatialIndex >> (kSpatialIndexBits + kSpatialBlockBits);
+        return (x << (kSpatialIndexBits - kSpatialBlockBits)) | ((spatialIndex >> kSpatialBlockBits) & kMask);
+    }
+
+    static constexpr uint32_t GetSpatialTileInBlock(uint32_t spatialIndex)
+    {
+        constexpr uint32_t kMask = (1u << kSpatialBlockBits) - 1;
+        return (((spatialIndex >> kSpatialIndexBits) & kMask) << kSpatialBlockBits) | (spatialIndex & kMask);
     }
 
     static constexpr uint32_t GetSpatialIndex(EntityBase& entity)
@@ -97,7 +110,41 @@ namespace OpenRCT2
     EntityBase* EntityRegistry::tryGetEntity(EntityId entityIndex)
     {
         const auto idx = entityIndex.ToUnderlying();
-        return idx >= kMaxEntities ? nullptr : &entities[idx].base;
+        if (idx >= kMaxEntities)
+            return nullptr;
+
+        auto* page = _pages[idx / kEntitiesPerPage].get();
+        if (page == nullptr)
+        {
+            // Nobody has needed an entity in this range so far. All of them are the same: free.
+            static Entity_t free = [] {
+                Entity_t result;
+                result.base.type = EntityType::null;
+                return result;
+            }();
+            return &free.base;
+        }
+        return &(*page)[idx % kEntitiesPerPage].base;
+    }
+
+    EntityBase* EntityRegistry::getOrAddEntity(EntityId entityId)
+    {
+        const auto idx = entityId.ToUnderlying();
+        if (idx >= kMaxEntities)
+            return nullptr;
+
+        auto& page = _pages[idx / kEntitiesPerPage];
+        if (page == nullptr)
+        {
+            page = std::make_unique<EntityPage>();
+            for (uint32_t i = 0; i < kEntitiesPerPage; i++)
+            {
+                auto& entity = (*page)[i].base;
+                entity.type = EntityType::null;
+                entity.id = EntityId::FromUnderlying(idx - idx % kEntitiesPerPage + i);
+            }
+        }
+        return &(*page)[idx % kEntitiesPerPage].base;
     }
 
     EntityBase* EntityRegistry::getEntity(EntityId entityIndex)
@@ -112,7 +159,24 @@ namespace OpenRCT2
 
     const std::vector<EntityId>& EntityRegistry::getEntityTileList(const CoordsXY& spritePos)
     {
-        return _entitySpatialIndex[ComputeSpatialIndex(spritePos)];
+        const auto spatialIndex = ComputeSpatialIndex(spritePos);
+        if (spatialIndex == kSpatialIndexNullBucket)
+            return _entitySpatialNullBucket;
+
+        static const std::vector<EntityId> empty;
+        const auto* block = _entitySpatialIndex[GetSpatialBlock(spatialIndex)].get();
+        return block == nullptr ? empty : (*block)[GetSpatialTileInBlock(spatialIndex)];
+    }
+
+    std::vector<EntityId>& EntityRegistry::getSpatialVector(uint32_t spatialIndex)
+    {
+        if (spatialIndex >= kSpatialIndexNullBucket)
+            return _entitySpatialNullBucket;
+
+        auto& block = _entitySpatialIndex[GetSpatialBlock(spatialIndex)];
+        if (block == nullptr)
+            block = std::make_unique<SpatialBlock>();
+        return (*block)[GetSpatialTileInBlock(spatialIndex)];
     }
 
     void EntityRegistry::resetEntityLists()
@@ -148,31 +212,21 @@ namespace OpenRCT2
     void EntityRegistry::resetAllEntities()
     {
         // Free all associated Entity pointers prior to zeroing memory
-        for (int32_t i = 0; i < kMaxEntities; ++i)
+        for (auto& page : _pages)
         {
-            auto* spr = getEntity(EntityId::FromUnderlying(i));
-            if (spr == nullptr)
-            {
+            if (page == nullptr)
                 continue;
-            }
-            freeEntity(*spr);
+            for (auto& entity : *page)
+                freeEntity(entity.base);
         }
 
-        std::fill(std::begin(entities), std::end(entities), Entity_t());
+        // It remembers entities by their address
+        EntityTweener::get().reset();
+        for (auto& page : _pages)
+            page.reset();
         RideUse::GetHistory().Clear();
         RideUse::GetTypeHistory().Clear();
-        for (int32_t i = 0; i < kMaxEntities; ++i)
-        {
-            auto* spr = getEntity(EntityId::FromUnderlying(i));
-            if (spr == nullptr)
-            {
-                continue;
-            }
-            spr->type = EntityType::null;
-            spr->id = EntityId::FromUnderlying(i);
-
-            _entityFlashingList[i] = false;
-        }
+        std::fill(std::begin(_entityFlashingList), std::end(_entityFlashingList), false);
         resetEntityLists();
         resetFreeIds();
         resetEntitySpatialIndices();
@@ -186,17 +240,22 @@ namespace OpenRCT2
      */
     void EntityRegistry::resetEntitySpatialIndices()
     {
-        for (auto& vec : _entitySpatialIndex)
+        for (auto& block : _entitySpatialIndex)
         {
-            vec.clear();
+            block.reset();
         }
+        _entitySpatialNullBucket.clear();
         _entitySpatialDirty.clear();
-        for (EntityId::UnderlyingType i = 0; i < kMaxEntities; i++)
+        for (auto& page : _pages)
         {
-            auto* entity = getEntity(EntityId::FromUnderlying(i));
-            if (entity != nullptr && entity->type != EntityType::null)
+            if (page == nullptr)
+                continue;
+            for (auto& entity : *page)
             {
-                entitySpatialInsert(*entity, { entity->x, entity->y });
+                if (entity.base.type != EntityType::null)
+                {
+                    entitySpatialInsert(entity.base, { entity.base.x, entity.base.y });
+                }
             }
         }
     }
@@ -312,7 +371,7 @@ namespace OpenRCT2
             }
         }
 
-        auto* entity = getEntity(_freeIdList.back());
+        auto* entity = getOrAddEntity(_freeIdList.back());
         if (entity == nullptr)
         {
             return nullptr;
@@ -332,7 +391,7 @@ namespace OpenRCT2
             return nullptr;
         }
 
-        auto* entity = getEntity(index);
+        auto* entity = getOrAddEntity(index);
         if (entity == nullptr)
         {
             return nullptr;
@@ -367,7 +426,7 @@ namespace OpenRCT2
     {
         const auto newIndex = ComputeSpatialIndex(newLoc);
 
-        auto& spatialVector = _entitySpatialIndex[newIndex];
+        auto& spatialVector = getSpatialVector(newIndex);
 
         Algorithm::sortedInsert(spatialVector, entity.id);
 
@@ -378,7 +437,7 @@ namespace OpenRCT2
     {
         const auto currentIndex = GetSpatialIndex(entity);
 
-        auto& spatialVector = _entitySpatialIndex[currentIndex];
+        auto& spatialVector = getSpatialVector(currentIndex);
         auto index = Algorithm::binaryFind(std::begin(spatialVector), std::end(spatialVector), entity.id);
         if (index != std::end(spatialVector))
         {

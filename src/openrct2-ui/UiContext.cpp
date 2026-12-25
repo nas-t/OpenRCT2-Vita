@@ -22,6 +22,7 @@
 #include "title/TitleSequencePlayer.h"
 
 #include <SDL.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
@@ -31,6 +32,7 @@
 #include <openrct2/Context.h>
 #include <openrct2/Diagnostic.h>
 #include <openrct2/Input.h>
+#include <openrct2/OpenRCT2.h>
 #include <openrct2/Version.h>
 #include <openrct2/audio/AudioContext.h>
 #include <openrct2/audio/AudioMixer.h>
@@ -83,6 +85,18 @@ private:
     int32_t _width = 0;
     int32_t _height = 0;
     ScaleQuality _scaleQuality = ScaleQuality::nearestNeighbour;
+#ifdef __vita__
+    static constexpr ScreenSize kScreenSize{ 960, 544 };
+    float _scale = 1;
+    struct HighWindow
+    {
+        WindowClass classification;
+        int32_t number;
+        int32_t height;
+        bool operator==(const HighWindow&) const = default;
+    };
+    std::vector<HighWindow> _highWindows;
+#endif
 
     std::vector<Resolution> _fsResolutions;
 
@@ -153,6 +167,10 @@ public:
         _windowManager->UpdateMapTooltip();
 
         WindowDispatchUpdateAll();
+
+#ifdef __vita__
+        FitWindows();
+#endif
     }
 
     void Draw(RenderTarget& rt) override
@@ -176,6 +194,15 @@ public:
     int32_t GetHeight() override
     {
         return _height;
+    }
+
+    float GetScale() override
+    {
+#ifdef __vita__
+        return _scale;
+#else
+        return Config::Get().general.windowScale;
+#endif
     }
 
     ScaleQuality GetScaleQuality() override
@@ -438,8 +465,8 @@ public:
                     }
                     break;
                 case SDL_MOUSEMOTION:
-                    _cursorState.position = { static_cast<int32_t>(e.motion.x / Config::Get().general.windowScale),
-                                              static_cast<int32_t>(e.motion.y / Config::Get().general.windowScale) };
+                    _cursorState.position = { static_cast<int32_t>(e.motion.x / GetScale()),
+                                              static_cast<int32_t>(e.motion.y / GetScale()) };
                     break;
                 case SDL_MOUSEWHEEL:
                     if (_inGameConsole.IsOpen())
@@ -455,8 +482,8 @@ public:
                     {
                         break;
                     }
-                    ScreenCoordsXY mousePos = { static_cast<int32_t>(e.button.x / Config::Get().general.windowScale),
-                                                static_cast<int32_t>(e.button.y / Config::Get().general.windowScale) };
+                    ScreenCoordsXY mousePos = { static_cast<int32_t>(e.button.x / GetScale()),
+                                                static_cast<int32_t>(e.button.y / GetScale()) };
                     switch (e.button.button)
                     {
                         case SDL_BUTTON_LEFT:
@@ -491,8 +518,8 @@ public:
                     {
                         break;
                     }
-                    ScreenCoordsXY mousePos = { static_cast<int32_t>(e.button.x / Config::Get().general.windowScale),
-                                                static_cast<int32_t>(e.button.y / Config::Get().general.windowScale) };
+                    ScreenCoordsXY mousePos = { static_cast<int32_t>(e.button.x / GetScale()),
+                                                static_cast<int32_t>(e.button.y / GetScale()) };
                     switch (e.button.button)
                     {
                         case SDL_BUTTON_LEFT:
@@ -644,9 +671,12 @@ public:
      */
     void TriggerResize() override
     {
+#ifdef __vita__
+        _scale = GetFittingScale();
+#endif
         char scaleQualityBuffer[4];
         _scaleQuality = ScaleQuality::smoothNearestNeighbour;
-        if (Config::Get().general.windowScale == std::floor(Config::Get().general.windowScale))
+        if (GetScale() == std::floor(GetScale()))
         {
             _scaleQuality = ScaleQuality::nearestNeighbour;
         }
@@ -827,6 +857,148 @@ private:
         Config::Save();
     }
 
+#ifdef __vita__
+    static bool IsPartOfScreen(const WindowBase& w)
+    {
+        switch (w.classification)
+        {
+            case WindowClass::mainWindow:
+            case WindowClass::topToolbar:
+            case WindowClass::gameStatusBar:
+            case WindowClass::parkInfoPanel:
+            case WindowClass::dateInfoPanel:
+            case WindowClass::newsTicker:
+            case WindowClass::tooltip:
+            case WindowClass::mapTooltip:
+            case WindowClass::dropdown:
+            case WindowClass::error:
+            case WindowClass::titleMenu:
+            case WindowClass::titleExit:
+            case WindowClass::titleLogo:
+            case WindowClass::titleOptions:
+            case WindowClass::titleVersion:
+            case WindowClass::editorStepController:
+            case WindowClass::editorStatusLine:
+            case WindowClass::editorInventionListDrag:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static bool IsInGame()
+    {
+        return gLegacyScene != LegacyScene::titleSequence;
+    }
+
+    /** The first line that a window can use. */
+    static int32_t GetTopOfWindows()
+    {
+        return IsInGame() ? kTopToolbarHeight + 2 : 0;
+    }
+
+    /** The panels in the lower corners are always in front of the windows. */
+    static constexpr int32_t kPanelHeight = 32;
+
+    int32_t GetPanelWidth(WindowClass wc)
+    {
+        const auto* panel = _windowManager->FindByClass(wc);
+        return panel == nullptr ? 0 : panel->width;
+    }
+
+    /**
+     * The chosen scale, or a smaller one while a window is open that would not fit on the screen. Windows can not be
+     * moved over the upper edge, so nobody could reach the buttons at the lower end of a high window.
+     */
+    float GetFittingScale()
+    {
+        const float wanted = std::clamp(Config::Get().general.windowScale, 1.0f, 1.5f);
+        const int32_t panels = GetPanelWidth(WindowClass::parkInfoPanel) + GetPanelWidth(WindowClass::dateInfoPanel);
+        float scale = wanted;
+        WindowVisitEach([&](WindowBase* w) {
+            if (IsPartOfScreen(*w))
+                return;
+            const bool canShrink = w->canBeResized();
+            const int32_t width = canShrink ? std::min(w->width, w->minWidth) : w->width;
+            const int32_t height = GetTopOfWindows() + (canShrink ? std::min(w->height, w->minHeight) : w->height);
+            const auto getScale = [](int32_t neededWidth, int32_t neededHeight) {
+                return std::min(
+                    kScreenSize.width / static_cast<float>(neededWidth),
+                    kScreenSize.height / static_cast<float>(neededHeight));
+            };
+            // Between the panels or above them
+            scale = std::min(
+                scale, std::max(getScale(width + panels, height), getScale(width, height + (panels != 0 ? kPanelHeight : 0))));
+        });
+        if (scale == wanted)
+            return wanted;
+        // Some copies of the picture need lines with a multiple of 8 pixels
+        const int32_t width = (static_cast<int32_t>(std::ceil(kScreenSize.width / scale)) + 7) & ~7;
+        return kScreenSize.width / static_cast<float>(std::min(width, kScreenSize.width));
+    }
+
+    void PlaceWindow(WindowBase& w)
+    {
+        const int32_t top = GetTopOfWindows();
+        const int32_t left = GetPanelWidth(WindowClass::parkInfoPanel);
+        const int32_t right = _width - GetPanelWidth(WindowClass::dateInfoPanel);
+        const int32_t bottom = _height - (left != 0 ? kPanelHeight : 0);
+        if (w.canBeResized())
+            Windows::WindowResizeByDelta(w, std::min(0, _width - w.width), std::min(0, bottom - top - w.height));
+
+        ScreenCoordsXY position{ std::clamp(w.windowPos.x, 0, std::max(0, _width - w.width)),
+                                 std::clamp(w.windowPos.y, top, std::max(top, bottom - w.height)) };
+        if (position.y + w.height > bottom && right - left >= w.width)
+            position.x = std::clamp(position.x, left, right - w.width);
+        Windows::WindowSetPosition(w, position);
+    }
+
+    /** Makes sure that every window can be used completely when it opens. */
+    void FitWindows()
+    {
+        // Nothing may move below a finger, and a menu belongs to its place.
+        const bool isPressed = (_cursorState.left & CURSOR_DOWN) || (_cursorState.right & CURSOR_DOWN);
+        if (_window == nullptr || isPressed || _windowManager->FindByClass(WindowClass::dropdown) != nullptr)
+            return;
+
+        const float scale = GetFittingScale();
+        const bool isChanged = scale != _scale;
+        if (isChanged)
+        {
+            const float change = _scale / scale;
+            _cursorState.position = { static_cast<int32_t>(_cursorState.position.x * change),
+                                      static_cast<int32_t>(_cursorState.position.y * change) };
+            TriggerResize();
+        }
+
+        // High windows are placed once, after that they can be moved.
+        std::vector<HighWindow> highWindows;
+        WindowVisitEach([&](WindowBase* w) {
+            if (IsPartOfScreen(*w))
+                return;
+            const bool isHigh = w->height + GetTopOfWindows() + kPanelHeight > _height;
+            const HighWindow id{ w->classification, w->number, w->height };
+            if (isChanged || (isHigh && std::find(_highWindows.begin(), _highWindows.end(), id) == _highWindows.end()))
+                PlaceWindow(*w);
+            if (isHigh)
+                highWindows.push_back({ w->classification, w->number, w->height });
+        });
+        _highWindows = std::move(highWindows);
+    }
+
+    void KeepViewCentred(const ScreenSize& oldSize)
+    {
+        auto* mainWindow = WindowGetMain();
+        if (mainWindow == nullptr || mainWindow->viewport == nullptr || oldSize.width == 0)
+            return;
+        const auto& zoom = mainWindow->viewport->zoom;
+        const ScreenCoordsXY difference{ (zoom.ApplyTo(oldSize.width) - zoom.ApplyTo(_width)) / 2,
+                                         (zoom.ApplyTo(oldSize.height) - zoom.ApplyTo(_height)) / 2 };
+        mainWindow->savedViewPos += difference;
+        mainWindow->viewport->viewPos += difference;
+    }
+#endif
+
     void CreateWindow(const ScreenCoordsXY& windowPos)
     {
 #ifdef __EMSCRIPTEN__
@@ -839,8 +1011,8 @@ private:
         emscripten_get_canvas_element_size("!canvas", &width, &height);
 #else
     #ifdef __vita__
-        int32_t width = 960;
-        int32_t height = 544;
+        int32_t width = kScreenSize.width;
+        int32_t height = kScreenSize.height;
     #else
         // Get saved window size
         int32_t width = Config::Get().general.windowWidth;
@@ -893,10 +1065,19 @@ private:
     void OnResize(int32_t width, int32_t height)
     {
         // Scale the native window size to the game's canvas size
-        _width = static_cast<int32_t>(width / Config::Get().general.windowScale);
-        _height = static_cast<int32_t>(height / Config::Get().general.windowScale);
+#ifdef __vita__
+        const ScreenSize oldSize{ _width, _height };
+        constexpr float kRounding = 0.01f; // the scale may come from a whole width
+#else
+        constexpr float kRounding = 0;
+#endif
+        _width = static_cast<int32_t>(width / GetScale() + kRounding);
+        _height = static_cast<int32_t>(height / GetScale() + kRounding);
 
         DrawingEngineResize();
+#ifdef __vita__
+        KeepViewCentred(oldSize);
+#endif
 
         uint32_t flags = SDL_GetWindowFlags(_window);
         if ((flags & SDL_WINDOW_MINIMIZED) == 0)

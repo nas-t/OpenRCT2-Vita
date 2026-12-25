@@ -15,6 +15,7 @@
 
 #include <array>
 #include <list>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -25,8 +26,14 @@ namespace OpenRCT2
     constexpr uint16_t kMaxEntities = 65535;
     constexpr uint16_t kMaxMiscEntities = 6400;
 
-    constexpr const uint32_t kSpatialIndexSize = (kMaximumMapSizeTechnical * kMaximumMapSizeTechnical) + 1;
-    constexpr uint32_t kSpatialIndexNullBucket = kSpatialIndexSize - 1;
+    // The spatial index has 10 bits for each coordinate of the tile. It is divided into blocks of 32 x 32 tiles, which
+    // only exist where entities have been.
+    constexpr uint32_t kSpatialIndexBits = 10;
+    constexpr uint32_t kSpatialBlockBits = 5;
+    constexpr uint32_t kSpatialBlockTiles = 1u << (2 * kSpatialBlockBits);
+    constexpr uint32_t kNumSpatialBlocks = 1u << (2 * (kSpatialIndexBits - kSpatialBlockBits));
+    constexpr uint32_t kSpatialIndexNullBucket = 1u << (2 * kSpatialIndexBits);
+    static_assert(kMaximumMapSizeTechnical <= (1u << kSpatialIndexBits));
 
     constexpr uint32_t kInvalidSpatialIndex = 0xFFFFFFFFu;
     constexpr uint32_t kSpatialIndexDirtyMask = 1u << 31;
@@ -56,13 +63,18 @@ namespace OpenRCT2
     class EntityRegistry
     {
     private:
-        Entity_t entities[kMaxEntities]{};
+        // Memory for the entities is only used when they are needed, all of them would take 32 MB.
+        static constexpr uint32_t kEntitiesPerPage = 64;
+        using EntityPage = std::array<Entity_t, kEntitiesPerPage>;
+        std::array<std::unique_ptr<EntityPage>, kMaxEntities / kEntitiesPerPage + 1> _pages;
         std::array<std::list<EntityId>, EnumValue(EntityType::count)> _entityLists;
         std::vector<EntityId> _freeIdList;
 
         bool _entityFlashingList[kMaxEntities];
 
-        std::array<std::vector<EntityId>, kSpatialIndexSize> _entitySpatialIndex;
+        using SpatialBlock = std::array<std::vector<EntityId>, kSpatialBlockTiles>;
+        std::array<std::unique_ptr<SpatialBlock>, kNumSpatialBlocks> _entitySpatialIndex;
+        std::vector<EntityId> _entitySpatialNullBucket;
         // Entities marked with kSpatialIndexDirtyMask since the last updateEntitiesSpatialIndex
         std::vector<EntityId> _entitySpatialDirty;
 
@@ -192,6 +204,8 @@ namespace OpenRCT2
         void prepareNewEntity(EntityBase& base, EntityType type);
         void entitySpatialInsert(EntityBase& entity, const CoordsXY& newLoc);
         void entitySpatialRemove(EntityBase& entity);
+        std::vector<EntityId>& getSpatialVector(uint32_t spatialIndex);
+        EntityBase* getOrAddEntity(EntityId entityId);
         void freeEntity(EntityBase& entity);
     };
 

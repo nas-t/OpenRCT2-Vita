@@ -15,7 +15,9 @@
 #include "tile_element/TileElement.h"
 
 #include <array>
+#include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace OpenRCT2::Drawing
@@ -59,7 +61,12 @@ namespace OpenRCT2
     void SetTileElements(GameState_t& gameState, std::vector<TileElement>&& tileElements);
     void StashMap();
     void UnstashMap();
-    std::vector<TileElement> GetReorganisedTileElementsWithoutGhosts();
+    // Call it before the map grows. Tiles that are far outside the map have no elements of their own.
+    void MapPrepareForSize(const TileCoordsXY& mapSize);
+    // For changes to a tile that can be outside the map.
+    void MapGiveTileOwnElements(const CoordsXY& loc);
+    // Calls the function with all elements in the order of the tiles, block by block.
+    void VisitReorganisedTileElementsWithoutGhosts(const std::function<void(std::span<const TileElement>)>& visit);
 
     /**
      * @param surfaceColour1 Should always be Drawing::Colour::black, unless we’re in the Track Designer.

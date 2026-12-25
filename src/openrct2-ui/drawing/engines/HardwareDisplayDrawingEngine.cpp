@@ -188,7 +188,7 @@ public:
 
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, scaleQualityBuffer);
 
-            uint32_t scale = std::ceil(Config::Get().general.windowScale);
+            uint32_t scale = std::ceil(_uiContext.GetScale());
             _scaledScreenTexture = SDL_CreateTexture(
                 _sdlRenderer, pixelFormat, SDL_TEXTUREACCESS_TARGET, width * scale, height * scale);
 
@@ -211,6 +211,7 @@ public:
 
 #ifdef __vita__
         DestroyTextures();
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0"); // only the enlarged picture is smoothed
         for (auto*& texture : _textures)
         {
             texture = SDL_CreateTexture(_sdlRenderer, pixelFormat, SDL_TEXTUREACCESS_STREAMING, width, height);
@@ -305,7 +306,7 @@ private:
         if (smoothNN)
         {
             SDL_SetRenderTarget(_sdlRenderer, _scaledScreenTexture);
-            SDL_RenderCopy(_sdlRenderer, _screenTexture, nullptr, nullptr);
+            SDL_RenderCopy(_sdlRenderer, shownTexture, nullptr, nullptr);
 
             SDL_SetRenderTarget(_sdlRenderer, nullptr);
             SDL_RenderCopy(_sdlRenderer, _scaledScreenTexture, nullptr, nullptr);
@@ -359,7 +360,10 @@ private:
 
         const auto position = _uiContext.GetCursorPosition();
         const auto hotSpot = VitaCursor::GetHotSpot(id);
-        const SDL_Rect target{ position.x - hotSpot.x, position.y - hotSpot.y, kSize, kSize };
+        const float scale = _uiContext.GetScale();
+        const SDL_Rect target{ position.x - static_cast<int32_t>(hotSpot.x * scale),
+                               position.y - static_cast<int32_t>(hotSpot.y * scale), static_cast<int32_t>(kSize * scale),
+                               static_cast<int32_t>(kSize * scale) };
         SDL_RenderCopy(_sdlRenderer, texture, nullptr, &target);
     }
 #endif
@@ -480,8 +484,8 @@ private:
         SDL_GetWindowSize(_window, &windowX, &windowY);
         SDL_GetRendererOutputSize(_sdlRenderer, &renderX, &renderY);
 
-        float scaleX = Config::Get().general.windowScale * renderX / static_cast<float>(windowX);
-        float scaleY = Config::Get().general.windowScale * renderY / static_cast<float>(windowY);
+        float scaleX = _uiContext.GetScale() * renderX / static_cast<float>(windowX);
+        float scaleY = _uiContext.GetScale() * renderY / static_cast<float>(windowY);
 
         SDL_SetRenderDrawBlendMode(_sdlRenderer, SDL_BLENDMODE_BLEND);
         for (uint32_t y = 0; y < _invalidationGrid.getRowCount(); y++)

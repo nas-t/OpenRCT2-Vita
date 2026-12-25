@@ -31,6 +31,7 @@
 #include <openrct2/config/Config.h>
 #include <openrct2/interface/Viewport.h>
 #include <openrct2/paint/VirtualFloor.h>
+#include <openrct2/ui/UiContext.h>
 #include <openrct2/ui/WindowManager.h>
 
 using namespace OpenRCT2::Ui;
@@ -149,7 +150,7 @@ void InputManager::processAnalogueInput()
         return;
 
 #ifdef __vita__
-    _analogueScroll = VitaInput::TakeScroll();
+    _analogueScroll = VitaInput::TakeScroll(GetContext()->GetUiContext().GetScale());
     return;
 #endif
 

@@ -203,9 +203,11 @@ namespace OpenRCT2
             // Growing step by step would need up to twice the memory.
             static size_t lastLength = 0;
             constexpr size_t kMoreThanLast = 1024 * 1024;
-            constexpr size_t kOtherThanTiles = 10 * 1024 * 1024;
+            constexpr size_t kOtherThanTiles = 3 * 1024 * 1024;
+            // The file has elements for all tiles, also for those outside the map.
+            constexpr size_t kNumTiles = kMaximumMapSizeTechnical * kMaximumMapSizeTechnical;
             os.reserve(
-                lastLength != 0 ? lastLength + kMoreThanLast : GetTileElements().size() * sizeof(TileElement) + kOtherThanTiles);
+                std::max(lastLength + kMoreThanLast, (GetTileElements().size() + kNumTiles) * sizeof(TileElement) + kOtherThanTiles));
 
             auto& header = os.getHeader();
             header.magic = kParkFileMagic;
@@ -1280,9 +1282,12 @@ namespace OpenRCT2
 
                     if (cs.getMode() == OrcaStream::Mode::writing)
                     {
-                        auto tileElements = GetReorganisedTileElementsWithoutGhosts();
-                        cs.write(static_cast<uint32_t>(tileElements.size()));
-                        cs.write(tileElements.data(), tileElements.size() * sizeof(TileElement));
+                        // Written directly, a copy of all elements would take at least another 16 MB in one piece.
+                        size_t count = 0;
+                        VisitReorganisedTileElementsWithoutGhosts([&count](auto elements) { count += elements.size(); });
+                        cs.write(static_cast<uint32_t>(count));
+                        VisitReorganisedTileElementsWithoutGhosts(
+                            [&cs](auto elements) { cs.write(elements.data(), elements.size_bytes()); });
                         return;
                     }
 

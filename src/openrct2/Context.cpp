@@ -1657,8 +1657,9 @@ namespace OpenRCT2
     {
         auto cursorCoords = ContextGetCursorPosition();
         // Compensate for window scaling.
-        return { static_cast<int32_t>(std::ceil(cursorCoords.x / Config::Get().general.windowScale)),
-                 static_cast<int32_t>(std::ceil(cursorCoords.y / Config::Get().general.windowScale)) };
+        const float scale = GetContext()->GetUiContext().GetScale();
+        return { static_cast<int32_t>(std::ceil(cursorCoords.x / scale)),
+                 static_cast<int32_t>(std::ceil(cursorCoords.y / scale)) };
     }
 
     void ContextSetCursorPosition(const ScreenCoordsXY& cursorPosition)

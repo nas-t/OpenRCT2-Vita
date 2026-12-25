@@ -54,7 +54,19 @@ static constexpr bool kInferDisplayDPIDefault = false;
 #else
 static constexpr bool kEnlargedUiDefault = false;
 static constexpr bool kToolbarButtonsCentredDefault = false;
+#ifdef __vita__
+// The scale is chosen for the small screen, see Platform::GetDefaultScale().
+static constexpr bool kInferDisplayDPIDefault = false;
+#else
 static constexpr bool kInferDisplayDPIDefault = true;
+#endif
+#endif
+#ifdef __vita__
+static constexpr DrawingEngine kDrawingEngineDefault = DrawingEngine::openGL;
+static constexpr int32_t kGamepadDeadzoneDefault = 5898; // 18 %
+#else
+static constexpr DrawingEngine kDrawingEngineDefault = DrawingEngine::softwareWithHardwareDisplay;
+static constexpr int32_t kGamepadDeadzoneDefault = 8192;
 #endif
 
 namespace OpenRCT2::Config
@@ -218,7 +230,7 @@ namespace OpenRCT2::Config
             model->windowWidth = reader->GetInt32("window_width", -1);
             model->defaultDisplay = reader->GetInt32("default_display", 0);
             model->drawingEngine = reader->GetEnum<DrawingEngine>(
-                "drawing_engine", DrawingEngine::softwareWithHardwareDisplay, Enum_DrawingEngine);
+                "drawing_engine", kDrawingEngineDefault, Enum_DrawingEngine);
             model->uncapFPS = reader->GetBoolean("uncap_fps", false);
             model->useVSync = reader->GetBoolean("use_vsync", true);
             model->virtualFloorStyle = reader->GetEnum<VirtualFloorStyles>(
@@ -255,7 +267,7 @@ namespace OpenRCT2::Config
             model->autoOpenShops = reader->GetBoolean("auto_open_shops", false);
 
             // Gamepad settings
-            model->gamepadDeadzone = reader->GetInt32("gamepad_deadzone", 8192);
+            model->gamepadDeadzone = reader->GetInt32("gamepad_deadzone", kGamepadDeadzoneDefault);
             model->gamepadSensitivity = reader->GetFloat("gamepad_sensitivity", 1.5f);
             model->scenarioUnlockingEnabled = reader->GetBoolean("scenario_unlocking_enabled", true);
             model->scenarioHideMegaPark = reader->GetBoolean("scenario_hide_mega_park", true);

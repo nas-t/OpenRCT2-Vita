@@ -10,26 +10,25 @@ import numpy as np
 from PIL import Image
 import rct
 
-W, H = 960, 544
-
 
 def compare(name, weather=""):
     out = f"{rct.DATA}/compare.bin"
     if rct.v.read(out) is not None:
         rct.v.delete(out)
     rct.v.write(f"{rct.DATA}/compare.txt", weather.encode())
-    size = 3 * W * H + 1024
     for _ in range(40):
         time.sleep(0.5)
         data = rct.v.read(out)
-        if data is not None and len(data) == size:
-            break
+        if data is not None and len(data) > 1032:
+            W, H = (int(n) for n in np.frombuffer(data[-8:], np.uint32))
+            if len(data) == 3 * W * H + 1032:
+                break
     else:
         print(f"{name}: no answer")
         return None
     data = np.frombuffer(data, np.uint8)
     screen, soft, new = data[:3 * W * H].reshape(3, H, W)
-    colours = data[3 * W * H:].reshape(256, 4)[:, :3]
+    colours = data[3 * W * H:-8].reshape(256, 4)[:, :3]
     a, b = soft != new, soft != screen
     print(f"{name}: {a.sum()} different when drawn again, {b.sum()} on the screen, {len(np.unique(soft))} colours used")
     Image.fromarray(colours[new]).save(rct.ROOT / f"shots/{name}-gl.png")

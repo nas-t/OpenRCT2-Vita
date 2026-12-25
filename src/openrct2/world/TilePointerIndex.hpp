@@ -44,6 +44,13 @@ public:
         }
     }
 
+    // Lets all tiles point to the same elements.
+    void Fill(const uint16_t mapSize, T* tileElement)
+    {
+        _mapSize = mapSize;
+        _tilePointers.assign(_mapSize * _mapSize, tileElement);
+    }
+
     T* GetFirstElementAt(TileCoordsXY coords)
     {
         return _tilePointers[coords.x + (coords.y * _mapSize)];

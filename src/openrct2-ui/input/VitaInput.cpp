@@ -19,15 +19,16 @@
     #include <algorithm>
     #include <cmath>
     #include <cstring>
+    #include <openrct2/config/Config.h>
     #include <psp2/ctrl.h>
 
 namespace OpenRCT2::Ui::VitaInput
 {
     constexpr float kScreenWidth = 960;
     constexpr float kScreenHeight = 544;
-    constexpr float kCursorSpeed = 0.75f; // pixels per millisecond at full deflection
+    // Pixels per millisecond at full deflection. The one of the cursor is multiplied by the sensitivity (0.5 to 3).
+    constexpr float kCursorSpeed = 0.3f;
     constexpr float kScrollSpeed = 0.9f;
-    constexpr float kDeadzone = 0.18f;
     // A shoulder button zooms when it is tapped and is a modifier key when it is held.
     constexpr uint32_t kTapTime = 250;
     constexpr uint32_t kRepeatDelay = 350;
@@ -56,10 +57,11 @@ namespace OpenRCT2::Ui::VitaInput
         const float x = (rawX - 127.5f) / 127.5f;
         const float y = (rawY - 127.5f) / 127.5f;
         const float length = std::sqrt(x * x + y * y);
-        if (length < kDeadzone)
+        const float deadzone = std::min(Config::Get().general.gamepadDeadzone / 32767.0f, 0.95f);
+        if (length <= deadzone)
             return {};
         // Square the deflection so small movements stay precise.
-        const float amount = std::min((length - kDeadzone) / (1 - kDeadzone), 1.0f);
+        const float amount = std::min((length - deadzone) / (1 - deadzone), 1.0f);
         const float factor = amount * amount / length;
         return { x * factor, y * factor };
     }
@@ -147,8 +149,9 @@ namespace OpenRCT2::Ui::VitaInput
         const auto left = ReadStick(pad.lx, pad.ly);
         if (left.x != 0 || left.y != 0)
         {
-            _x = std::clamp(_x + left.x * kCursorSpeed * elapsed, 0.0f, kScreenWidth - 1);
-            _y = std::clamp(_y + left.y * kCursorSpeed * elapsed, 0.0f, kScreenHeight - 1);
+            const float way = kCursorSpeed * Config::Get().general.gamepadSensitivity * elapsed;
+            _x = std::clamp(_x + left.x * way, 0.0f, kScreenWidth - 1);
+            _y = std::clamp(_y + left.y * way, 0.0f, kScreenHeight - 1);
             _hiddenByTouch = false;
             PushMotion();
         }
@@ -209,11 +212,11 @@ namespace OpenRCT2::Ui::VitaInput
         return result;
     }
 
-    ScreenCoordsXY TakeScroll()
+    ScreenCoordsXY TakeScroll(float scale)
     {
         float x, y;
-        _scrollX = std::modf(_scrollX, &x);
-        _scrollY = std::modf(_scrollY, &y);
+        _scrollX = std::modf(_scrollX / scale, &x) * scale;
+        _scrollY = std::modf(_scrollY / scale, &y) * scale;
         return { static_cast<int32_t>(x), static_cast<int32_t>(y) };
     }
 

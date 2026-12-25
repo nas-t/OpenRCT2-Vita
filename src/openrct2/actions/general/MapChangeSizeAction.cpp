@@ -60,6 +60,7 @@ namespace OpenRCT2::GameActions
     Result MapChangeSizeAction::Execute(GameState_t& gameState, Park::ParkData& park) const
     {
         // Expand map
+        MapPrepareForSize(_targetSize);
         while (_targetSize.x > gameState.mapSize.x)
         {
             gameState.mapSize.x++;

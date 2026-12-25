@@ -17,6 +17,7 @@
     #include <psp2/io/fcntl.h>
     #include <psp2/io/stat.h>
     #include <psp2/kernel/processmgr.h>
+    #include <psp2/kernel/sysmem.h>
     #include <psp2/kernel/threadmgr.h>
 
 namespace OpenRCT2::VitaStats
@@ -84,9 +85,12 @@ namespace OpenRCT2::VitaStats
             }
 
             const auto memory = mallinfo();
+            SceKernelFreeMemorySizeInfo system{ sizeof(system) };
+            sceKernelGetFreeMemorySize(&system);
             length = snprintf(
-                line, sizeof(line), "        heap used %u KB, taken %u KB, loudest sample %u\n", static_cast<unsigned>(memory.uordblks) / 1024,
-                static_cast<unsigned>(memory.arena) / 1024, static_cast<unsigned>(loudest.exchange(0)));
+                line, sizeof(line), "        heap used %u KB, taken %u KB, end free %u KB, system free %u KB, loudest sample %u\n",
+                static_cast<unsigned>(memory.uordblks) / 1024, static_cast<unsigned>(memory.arena) / 1024,
+                static_cast<unsigned>(memory.keepcost) / 1024, static_cast<unsigned>(system.size_user) / 1024, static_cast<unsigned>(loudest.exchange(0)));
             sceIoWrite(file, line, length);
         }
     }
