@@ -1,4 +1,100 @@
+<h1 align="center">OpenRCT2 for the PlayStation Vita</h1>
 
+<p align="center">
+  A playable port of <a href="https://openrct2.io">OpenRCT2</a> v0.5.8, the open-source re-implementation of RollerCoaster Tycoon 2.<br>
+  You need the files of the original game. They are not included.
+</p>
+
+<p align="center"><img src="vita/images/coasters.jpg" width="820" alt="Goliath, a tall orange and blue roller coaster in Six Flags Magic Mountain"></p>
+
+| | |
+| --- | --- |
+| ![The title screen](vita/images/title.jpg) | ![A roller coaster close up, with its train and guests](vita/images/close.jpg) |
+| ![The window of a ride](vita/images/ride.jpg) | ![Choosing the design of a new roller coaster](vita/images/design.jpg) |
+
+<p align="center"><sub>All pictures were taken on a real Vita.</sub></p>
+
+## Install
+
+**You need**
+
+- a PS Vita that runs homebrew, with [VitaShell](https://github.com/TheOfficialFloW/VitaShell). The port was tested on a PS Vita with
+  firmware 3.60; other firmware versions and the PlayStation TV are untested. [vita.hacks.guide](https://vita.hacks.guide) shows how to set up homebrew.
+- RollerCoaster Tycoon 2, for example from
+  [GOG](https://www.gog.com/game/rollercoaster_tycoon_2) or [Steam](https://store.steampowered.com/app/285330/RollerCoaster_Tycoon_2_Triple_Thrill_Pack/),
+  installed on a PC. The files of RollerCoaster Tycoon Classic are untested.
+- about 1 GB of free space on the memory card.
+
+**1. Install the app**
+
+1. Download `OpenRCT2.vpk` from the [releases](https://github.com/nas-t/OpenRCT2-Vita/releases/latest).
+2. On the Vita, open *Settings → HENkaku Settings* and turn on *Enable Unsafe Homebrew*.
+3. Start VitaShell and connect the Vita to the PC: press Select for USB or FTP. Start → *Select button* chooses which one.
+4. Copy `OpenRCT2.vpk` to the memory card, for example to `ux0:data/`.
+5. In VitaShell, move to the file, press Cross and confirm the installation. VitaShell warns that the package asks for extended
+   permissions; confirm that too. After that the VPK can be deleted.
+
+Do not start the game yet.
+
+**2. Copy the original game**
+
+1. On the PC, open the folder where RollerCoaster Tycoon 2 is installed. In Steam: right-click the game, *Manage → Browse local files*.
+2. On the memory card, make the folder `data/OpenRCT2/RCT2`.
+3. Copy the folders `Data`, `ObjData`, `Scenarios` and `Tracks` into it, about 700 MB. USB is a lot faster than FTP.
+
+It has to look like this:
+
+```
+ux0:data/OpenRCT2/RCT2/
+    Data/          with g1.dat
+    ObjData/
+    Scenarios/
+    Tracks/
+```
+
+**3. Play**
+
+Start OpenRCT2. The first start takes a minute or two, because the game makes lists of all objects. Later it takes about half a minute.
+Parks can also load slowly the first time.
+
+The game uses the language of the Vita. To change it, choose *Options* at the top right of the title screen.
+
+### Controls
+
+| Control | Function |
+| --- | --- |
+| Left stick / right stick | move the cursor / scroll the map |
+| Cross / Circle | left / right mouse button |
+| Triangle | close the top window |
+| Square | rotate the object to be built |
+| D-pad up / down | zoom, or scroll in lists |
+| D-pad left / right | rotate the view |
+| L / R | tap to zoom out / in |
+| Start / Select | pause / map |
+| Touch screen | tap to click, double tap for a right click, two fingers to zoom |
+
+[More about the controls](vita/README.md#controls)
+
+### If something does not work
+
+| Problem | Help |
+| --- | --- |
+| The game says that it needs the files of RollerCoaster Tycoon 2 | The folders are in the wrong place. `ux0:data/OpenRCT2/RCT2/Data/g1.dat` has to exist. |
+| VitaShell can not install the VPK | Turn on *Enable Unsafe Homebrew* and check that the download is complete. |
+| Text is too large or too small | *Options*, first tab: *Window scale factor*, 1.00 to 1.50. |
+| The picture is wrong or missing | Choose the software renderer in the options, or set `drawing_engine = SOFTWARE_HWD` in `ux0:data/OpenRCT2/config.ini`. |
+| Something else | [Open an issue](https://github.com/nas-t/OpenRCT2-Vita/issues) and add `ux0:data/OpenRCT2/log.txt` and `log-errors.txt`. |
+
+**Update:** install the new VPK over the old one. Parks and settings are in `ux0:data/OpenRCT2/` and stay.
+
+**Good to know:** there is no multiplayer, and huge parks run slower. [vita/README.md](vita/README.md) has the details,
+the options of this port and how to build it.
+
+This is an unofficial port. Please do not report its problems to the OpenRCT2 team.
+
+---
+
+The rest of this page is the readme of OpenRCT2.
 
 <p align="center">
   <a href="https://openrct2.io">

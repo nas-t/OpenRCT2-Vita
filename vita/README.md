@@ -5,10 +5,9 @@ files are required and are not included.
 
 ## Installation
 
-1. Install `OpenRCT2.vpk` with VitaShell. "Unsafe homebrew" has to be allowed in HENkaku's settings.
-2. Copy the folders `Data`, `ObjData`, `Scenarios` and `Tracks` of RollerCoaster Tycoon 2
-   to `ux0:data/OpenRCT2/RCT2/`.
-3. Optional: the files of RollerCoaster Tycoon 1 to `ux0:data/OpenRCT2/RCT1/`.
+See [the guide for players](../readme.md#install). In addition:
+
+The files of RollerCoaster Tycoon 1 can be copied to `ux0:data/OpenRCT2/RCT1/`.
 
 Loading a park for the first time can take more than a minute, because the game collects the objects
 of the park in `objdata.cache`. To avoid that, make this file on a PC with
@@ -65,9 +64,8 @@ files in `ux0:data/OpenRCT2/shaders/`, from where they have to be copied to `vit
 
 ## Limits
 
-- Original parks reach the 40 pictures per second of the game. With windows open in the largest ones, the
-  software renderer shows about 30 and OpenGL 40. Huge community parks stay below that: one with 1900 guests
-  runs at full game speed with about 14 to 20 pictures in software and 28 to 40 with OpenGL.
+- Original parks reach the 40 pictures per second of the game. Huge community parks stay below that when zoomed out: one with 1900
+  guests runs at full game speed with about 20 to 34 pictures in software and 25 to 40 with OpenGL.
 - Zoomed out as far as possible, both renderers show only 5 to 8 pictures per second in large parks.
 - No multiplayer.
 - Japanese, Korean, Chinese and Arabic need TrueType fonts that you put into
