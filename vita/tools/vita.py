@@ -24,12 +24,16 @@ class Vita:
     def __init__(self, host: str):
         self.host = host
 
-    @contextlib.contextmanager
-    def ftp(self):
+    def connect(self) -> ftplib.FTP:
         ftp = ftplib.FTP()
         ftp.connect(self.host, 1337, timeout=15)
+        ftp.login()
+        return ftp
+
+    @contextlib.contextmanager
+    def ftp(self):
+        ftp = self.connect()
         try:
-            ftp.login()
             yield ftp
         finally:
             ftp.close()
@@ -54,14 +58,6 @@ class Vita:
         with self.ftp() as ftp, contextlib.suppress(ftplib.error_perm):
             ftp.delete(f"/{path}")
 
-    def ls(self, path: str) -> list[str]:
-        """Empty if the folder does not exist."""
-        with self.ftp() as ftp:
-            try:
-                return names(ftp, path)
-            except ftplib.error_perm:
-                return []
-
     def cmd(self, line: str) -> str:
         """Several commands are separated with semicolons."""
         with socket.create_connection((self.host, 1338), timeout=20) as s:
@@ -73,9 +69,6 @@ class Vita:
         if text.startswith("Error"):
             raise VitaError(f"{line}: {text}")
         return text
-
-    def dumps(self) -> set[str]:
-        return {name for name in self.ls("ux0:data") if name.startswith("psp2core")}
 
     def screenshot(self, seconds=15.0) -> bytes:
         """Takes a screenshot and removes the picture from the Vita again."""
@@ -94,12 +87,13 @@ class Vita:
     def _pictures(self) -> set[str]:
         """The Vita spreads them over many folders, so use one connection for all."""
         with self.ftp() as ftp:
-            return {f"{SCREENSHOTS}/{folder}/{name}" for folder in names(ftp, SCREENSHOTS)
-                    if re.fullmatch(r"[\w-]+", folder) for name in names(ftp, f"{SCREENSHOTS}/{folder}")}
+            return {f"{SCREENSHOTS}/{folder}/{name}" for folder in sizes(ftp, SCREENSHOTS)
+                    if re.fullmatch(r"[\w-]+", folder) for name in sizes(ftp, f"{SCREENSHOTS}/{folder}")}
 
 
-def names(ftp, path: str) -> list[str]:
+def sizes(ftp, path: str) -> dict[str, int]:
+    """The names in a folder and the size of each file."""
     lines: list[str] = []
     ftp.cwd(f"/{path}")
     ftp.retrlines("LIST", lines.append)
-    return [parts[8] for line in lines if len(parts := line.split(maxsplit=8)) == 9]
+    return {parts[8]: int(parts[4]) for line in lines if len(parts := line.split(maxsplit=8)) == 9}

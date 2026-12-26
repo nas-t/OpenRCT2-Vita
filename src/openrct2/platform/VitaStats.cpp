@@ -58,11 +58,6 @@ namespace OpenRCT2::VitaStats
         {
             sceKernelDelayThread(1000 * 1000);
             sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT); // keeps it awake for automatic tests
-            if (Exists("ux0:data/OpenRCT2/dump.txt"))
-            {
-                sceIoRemove("ux0:data/OpenRCT2/dump.txt");
-                __builtin_trap();
-            }
             if (second % 5 != 4)
                 continue;
 

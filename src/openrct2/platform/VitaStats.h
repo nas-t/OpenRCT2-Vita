@@ -16,7 +16,7 @@
 
 /**
  * Measurements for development. If ux0:data/OpenRCT2/debug.txt exists at the start, they are written
- * to the log every 5 seconds, and creating dump.txt next to it ends the program with a core dump.
+ * to stats.txt every 5 seconds.
  */
 namespace OpenRCT2::VitaStats
 {

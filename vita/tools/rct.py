@@ -10,17 +10,24 @@ contains this repository) holds build, shots and dumps.
   rct.py log             both log files
   rct.py do "COMMANDS"   vitacompanion commands, e.g. "press cross; wait 80ms; release cross"
   rct.py tap X Y         touch the screen, 960x544 coordinates
-  rct.py crash           fetch and explain the newest crash dump
+  rct.py crash           explain the newest crash file on the Vita
+                         after a restart of the Vita, the next two need --start-agent --launch once
+  rct.py profile [ARGS]  which functions take the time while it runs, e.g. --seconds 10
+  rct.py gdb [ARGS]      server for one GDB session, e.g. --launch
   rct.py reindex         remove the caches of the object lists
   rct.py stats           speed and memory, needs debug.txt (see VitaStats.h)
-  rct.py dump it-hangs   end it with a core dump and explain that
   rct.py clean           remove the files for tests, so that the game starts normally
   rct.py quit
+
+crash, profile and gdb are the tools of VitaDbg (https://github.com/nas-t/VitaDbg), found through the environment
+variable VITADBG or in a folder VitaDbg in WORK or next to it. Read its docs/agents.md before you use them.
 """
 import os, sys, time, subprocess
 from pathlib import Path
 
 from vita import WORK as ROOT, Vita, VitaError, address
+
+ELF = ROOT / os.environ.get("BUILD", "build") / "openrct2"  # must be from the same build as the installed eboot.bin
 
 APP = "ORCT00002"
 DATA = "ux0:data/OpenRCT2"
@@ -73,22 +80,6 @@ def stats():
     print((v.read(f"{DATA}/stats.txt") or b"").decode()[-1500:])
 
 
-def dump(really=""):
-    """Ends the program with a core dump, to see where it hangs.
-
-    The whole Vita stopped once after this was used while a park was loading. So only for a program that hangs without file access."""
-    if really != "it-hangs":
-        sys.exit("only for a program that hangs, never while it loads: rct.py dump it-hangs")
-    before = v.dumps()
-    v.write(f"{DATA}/dump.txt", b"")
-    for _ in range(60):
-        time.sleep(1)
-        new = [n for n in v.dumps() - before if not n.endswith(".tmp")]
-        if new:
-            return crash()
-    print("no dump")
-
-
 def clean():
     stop()
     time.sleep(1)
@@ -105,19 +96,32 @@ def tap(x, y):
     do(f"press front-touch 0 {int(x) * 2} {int(y) * 2}; wait 80ms; release front-touch 0")
 
 
+def vitadbg(tool, *args):
+    folders = [Path(os.environ["VITADBG"])] if "VITADBG" in os.environ else [ROOT / "VitaDbg", ROOT.parent / "VitaDbg"]
+    if "--start-agent" in args:
+        stop()  # or the Vita asks if it may close the game, and nobody answers
+    path = next((p for f in folders if (p := f / "tools" / tool).exists()), None)
+    if path is None:
+        sys.exit("Get VitaDbg 0.2.0 or newer from https://github.com/nas-t/VitaDbg and set VITADBG to its folder")
+    sys.exit(subprocess.run([sys.executable, str(path), *map(str, args)]).returncode)
+
+
 def crash():
-    names = sorted(n for n in v.dumps() if not n.endswith(".tmp"))
-    if not names:
-        return print("no dump")
-    path = ROOT / "dumps" / names[-1]
+    path = ROOT / "dumps/crash.psp2dmp"
     path.parent.mkdir(exist_ok=True)
-    path.write_bytes(v.read(f"ux0:data/{names[-1]}"))
-    print(path)
-    subprocess.run([sys.executable, str(Path(__file__).with_name("stacks.py")), str(path), str(ROOT / os.environ.get("BUILD", "build") / "openrct2")])
+    vitadbg("vdb_crash.py", v.host, "--elf", ELF, "--save", path)
+
+
+def profile(*args):
+    vitadbg("vdb_profile.py", v.host, APP, "--elf", ELF, *args)
+
+
+def gdb(*args):
+    vitadbg("vdb_gdb.py", v.host, APP, *args)
 
 
 if __name__ == "__main__":
-    commands = dict(clean=clean, deploy=deploy, run=run, shot=shot, log=log, do=do, tap=tap, crash=crash, reindex=reindex, stats=stats, dump=dump, quit=stop)
+    commands = dict(clean=clean, deploy=deploy, run=run, shot=shot, log=log, do=do, tap=tap, crash=crash, reindex=reindex, stats=stats, profile=profile, gdb=gdb, quit=stop)
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     commands[sys.argv[1]](*sys.argv[2:])

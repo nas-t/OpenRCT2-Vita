@@ -10,29 +10,7 @@ the address of the Vita.
 import argparse, ftplib, queue, sys, threading, time
 from pathlib import Path
 
-from vita import address
-
-
-def connect(host):
-    ftp = ftplib.FTP()
-    ftp.connect(host, 1337, timeout=30)
-    ftp.login()
-    return ftp
-
-
-def listing(ftp, path):
-    lines = []
-    try:
-        ftp.cwd("/" + path)
-        ftp.retrlines("LIST", lines.append)
-    except ftplib.error_perm:
-        return None
-    out = {}
-    for line in lines:
-        p = line.split(maxsplit=8)
-        if len(p) == 9:
-            out[p[8]] = int(p[4])
-    return out
+from vita import Vita, address, sizes
 
 
 def main():
@@ -41,8 +19,8 @@ def main():
     a.add_argument("remote")
     a.add_argument("--jobs", type=int, default=3)
     a = a.parse_args()
-    host = address()
-    ftp = connect(host)
+    vita = Vita(address())
+    ftp = vita.connect()
     todo, total = queue.Queue(), 0
     dirs = [a.local] + sorted(d for d in a.local.rglob("*") if d.is_dir())
     parts = a.remote.rstrip("/").split("/")
@@ -54,8 +32,9 @@ def main():
     for d in dirs:
         rel = d.relative_to(a.local).as_posix()
         remote = a.remote if rel == "." else f"{a.remote}/{rel}"
-        have = listing(ftp, remote)
-        if have is None:
+        try:
+            have = sizes(ftp, remote)
+        except ftplib.error_perm:
             ftp.mkd("/" + remote)
             have = {}
         for f in sorted(d.iterdir()):
@@ -69,14 +48,14 @@ def main():
 
     def work():
         ftp = None
-        while True:
+        while not failed:  # the Vita does not answer any more, so do not go on
             try:
                 f, r = todo.get_nowait()
             except queue.Empty:
                 break
             for attempt in range(4):
                 try:
-                    ftp = ftp or connect(host)
+                    ftp = ftp or vita.connect()
                     with f.open("rb") as s:
                         ftp.storbinary("STOR /" + r, s, 65536)
                     break
@@ -85,7 +64,7 @@ def main():
                     time.sleep(2)
             else:
                 failed.append((r, error))
-                continue
+                break
             with lock:
                 done[0] += 1
                 done[1] += f.stat().st_size

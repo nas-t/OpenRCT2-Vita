@@ -92,5 +92,27 @@ exists. `ux0:data/OpenRCT2/args.txt` can hold command line arguments, one per li
 
 `tools` holds the scripts for tests on a real Vita, on which [vitacompanion](https://github.com/devnoname120/vitacompanion)
 has to run: `rct.py` copies, starts and controls the game and takes screenshots, `bench.py` measures its
-speed, `compare.py` draws the same moment with both renderers and counts the pixels that differ, `upload.py`
-copies folders and `stacks.py` shows the stacks in a core dump. Set `VITA_HOST` to the address of the Vita.
+speed, `compare.py` draws the same moment with both renderers and counts the pixels that differ, and `upload.py`
+copies folders. Set `VITA_HOST` to the address of the Vita.
+
+## Debugging
+
+Crashes, breakpoints and profiles are the job of [VitaDbg](https://github.com/nas-t/VitaDbg), version 0.2.0 or newer.
+Install it as its README describes, and set `VITADBG` to its folder on the PC. Then these commands work:
+
+| Command | |
+| --- | --- |
+| `python vita/tools/rct.py crash` | explains the newest crash file on the Vita |
+| `python vita/tools/rct.py profile --seconds 10` | shows which functions take the time while the game runs |
+| `python vita/tools/rct.py gdb --launch` | starts the game for GDB, see VitaDbg's [GDB guide](https://github.com/nas-t/VitaDbg/blob/main/docs/gdb.md) |
+
+For VS Code, the title id is `ORCT00002` and the executable is `build/openrct2`. It has to be from the same build as
+the installed game.
+
+The normal build only has the names and lines of functions. To see variables as well, make a second build for debugging:
+
+```
+BUILD_DIR=build-debug sh vita/build.sh -DDEBUG_INFO=-g -DOPTIMISATION=-Og -DENABLE_LTO=OFF
+```
+
+With `BUILD=build-debug` the scripts use this build. It is slower: Six Flags Magic Mountain shows about 17 pictures per second.
