@@ -1073,6 +1073,9 @@ private:
 #endif
         _width = static_cast<int32_t>(width / GetScale() + kRounding);
         _height = static_cast<int32_t>(height / GetScale() + kRounding);
+#ifdef __vita__
+        _height &= ~1; // vitaGL cuts half of the height to whole pixels, which would move a part of the picture
+#endif
 
         DrawingEngineResize();
 #ifdef __vita__

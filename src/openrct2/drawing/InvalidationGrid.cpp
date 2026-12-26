@@ -29,7 +29,7 @@ namespace OpenRCT2::Drawing
     {
         _blockWidth = blockWidth;
         _blockHeight = blockHeight;
-        _columnCount = (width / blockWidth) + 1; // One more, also for the offset
+        _columnCount = (width + blockWidth - 1) / blockWidth + 1; // The offset can move the last columns into one more
         _rowCount = (height / blockHeight) + 1;
         _screenWidth = width;
         _screenHeight = height;

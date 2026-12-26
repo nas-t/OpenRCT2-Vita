@@ -77,7 +77,7 @@ def main():
         for name, data in pictures().items():
             z.writestr(name, data)
         z.writestr("sce_sys/livearea/contents/template.xml", TEMPLATE)
-        for f in ("distribution/changelog.txt", "contributors.md", "licence.txt"):
+        for f in ("distribution/changelog.txt", "contributors.md", "licence.txt", "vita/third-party.txt"):
             z.write(ROOT / f, "doc/" + Path(f).name)
         for f in sorted(a.data.rglob("*")):
             name = f.relative_to(a.data).as_posix()

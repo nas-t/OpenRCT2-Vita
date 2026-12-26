@@ -23,6 +23,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(DEBUG_INFO "-g1" CACHE STRING "-g1: names and lines for VitaDbg. -g: variables too")
 set(ARCH_FLAGS "-mtune=cortex-a9 -mfpu=neon -ftree-vectorize -fno-strict-overflow ${DEBUG_INFO}")
+string(APPEND ARCH_FLAGS " -fmacro-prefix-map=${ROOT}/=") # no folders of the PC in error messages
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${ARCH_FLAGS}")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${ARCH_FLAGS} -fno-char8_t -w -fpermissive")
 set(OPTIMISATION "-O2" CACHE STRING "")
