@@ -187,6 +187,9 @@ With `BUILD=build-debug` the scripts use this build. It is slower: Six Flags Mag
 
 ## About this port
 
+The first commit holds the unchanged source of OpenRCT2 v0.5.8 without its `.github` folder, everything after it is the port.
+OpenRCT2 is licensed under the [GNU General Public License version 3](licence.txt), and so is the port.
+
 This is an unofficial port. Please do not report its problems to the OpenRCT2 team.
 
 ---
