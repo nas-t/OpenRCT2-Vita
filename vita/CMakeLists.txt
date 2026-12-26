@@ -1,6 +1,6 @@
 # OpenRCT2 for the PlayStation Vita. Separate from the main project, because
 # none of its platform detection, installation or dependency search fits here.
-# Use build.sh, or see README.md.
+# Use build.sh, or see ../readme.md.
 cmake_minimum_required(VERSION 3.24)
 
 if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
@@ -86,7 +86,7 @@ target_link_libraries(openrct2 PRIVATE
 target_link_options(openrct2 PRIVATE "-Wl,--defsym,__sce_headroom=0x4000" "-Wl,--wrap=RAND_bytes"
   "-Wl,-u,__wrap___malloc_lock" "-Wl,--wrap=__malloc_lock" "-Wl,--wrap=__malloc_unlock")
 
-option(COMPILE_SHADERS "Extended permissions, which only the compiler for changed shaders needs, see README.md" OFF)
+option(COMPILE_SHADERS "Extended permissions, which only the compiler for changed shaders needs, see readme.md" OFF)
 if(COMPILE_SHADERS)
   set(PERMISSIONS UNSAFE)
 endif()

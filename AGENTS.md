@@ -1,6 +1,6 @@
 # For AI agents
 
-This is OpenRCT2 with a port to the PS Vita. What belongs to the port is described in [vita/README.md](vita/README.md):
+This is OpenRCT2 with a port to the PS Vita. What belongs to the port is described in [readme.md](readme.md):
 building, packing, the scripts for tests, and debugging.
 
 **To debug it, use VitaDbg** and read its [guide for agents](https://github.com/nas-t/VitaDbg/blob/main/docs/agents.md)

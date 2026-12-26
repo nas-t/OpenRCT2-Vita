@@ -17,7 +17,7 @@ enum class CursorID : uint8_t;
 
 /**
  * Buttons and sticks of the PS Vita. The left stick moves a mouse cursor, the
- * buttons become mouse buttons or shortcuts. See vita/README.md for the layout.
+ * buttons become mouse buttons or shortcuts. See readme.md for the layout.
  */
 namespace OpenRCT2::Ui::VitaInput
 {
