@@ -86,7 +86,11 @@ target_link_libraries(openrct2 PRIVATE
 target_link_options(openrct2 PRIVATE "-Wl,--defsym,__sce_headroom=0x4000" "-Wl,--wrap=RAND_bytes"
   "-Wl,-u,__wrap___malloc_lock" "-Wl,--wrap=__malloc_lock" "-Wl,--wrap=__malloc_unlock")
 
-vita_create_self(eboot.bin openrct2 UNSAFE STRIPPED)
+option(COMPILE_SHADERS "Extended permissions, which only the compiler for changed shaders needs, see README.md" OFF)
+if(COMPILE_SHADERS)
+  set(PERMISSIONS UNSAFE)
+endif()
+vita_create_self(eboot.bin openrct2 ${PERMISSIONS} STRIPPED)
 
 # The data files are added by pack.py. ATTRIBUTE2=12 raises the memory of the
 # application from 256 to 365 MB.

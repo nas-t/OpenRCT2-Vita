@@ -58,7 +58,8 @@ the software renderer can be chosen instead. It draws exactly the same picture. 
 restart of the game. If OpenGL can not start, the game goes back to the software renderer.
 
 `vita/shaders` holds the compiled shaders, and the package contains them. Only after a change to their source
-the game needs `libshacccg.suprx` to compile them again. That file belongs to Sony and is not included;
+the game needs `libshacccg.suprx` to compile them again, a build with `-DCOMPILE_SHADERS=ON`, and
+"Enable Unsafe Homebrew" in HENkaku's settings. That file belongs to Sony and is not included;
 [ShaRKBR33D](https://github.com/Rinnegatamante/ShaRKBR33D) can put it into `ur0:data/`. The game stores the new
 files in `ux0:data/OpenRCT2/shaders/`, from where they have to be copied to `vita/shaders`.
 

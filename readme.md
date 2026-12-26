@@ -28,11 +28,11 @@
 **1. Install the app**
 
 1. Download `OpenRCT2.vpk` from the [releases](https://github.com/nas-t/OpenRCT2-Vita/releases/latest).
-2. On the Vita, open *Settings → HENkaku Settings* and turn on *Enable Unsafe Homebrew*.
-3. Start VitaShell and connect the Vita to the PC: press Select for USB or FTP. Start → *Select button* chooses which one.
-4. Copy `OpenRCT2.vpk` to the memory card, for example to `ux0:data/`.
-5. In VitaShell, move to the file, press Cross and confirm the installation. VitaShell warns that the package asks for extended
-   permissions; confirm that too. After that the VPK can be deleted.
+2. Start VitaShell and connect the Vita to the PC: press Select for USB or FTP. Start → *Select button* chooses which one.
+3. Copy `OpenRCT2.vpk` to the memory card, for example to `ux0:data/`.
+4. In VitaShell, move to the file, press Cross and confirm the installation. After that the VPK can be deleted.
+
+The game needs no extended permissions, so *Enable Unsafe Homebrew* can stay off.
 
 Do not start the game yet.
 
@@ -80,7 +80,7 @@ The game uses the language of the Vita. To change it, choose *Options* at the to
 | Problem | Help |
 | --- | --- |
 | The game says that it needs the files of RollerCoaster Tycoon 2 | The folders are in the wrong place. `ux0:data/OpenRCT2/RCT2/Data/g1.dat` has to exist. |
-| VitaShell can not install the VPK | Turn on *Enable Unsafe Homebrew* and check that the download is complete. |
+| VitaShell can not install the VPK | Check that the download is complete, and that enough space is free. |
 | Text is too large or too small | *Options*, first tab: *Window scale factor*, 1.00 to 1.50. |
 | The picture is wrong or missing | Choose the software renderer in the options, or set `drawing_engine = SOFTWARE_HWD` in `ux0:data/OpenRCT2/config.ini`. |
 | Something else | [Open an issue](https://github.com/nas-t/OpenRCT2-Vita/issues) and add `ux0:data/OpenRCT2/log.txt` and `log-errors.txt`. |
