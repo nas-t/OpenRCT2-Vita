@@ -32,7 +32,8 @@
 3. Copy `OpenRCT2.vpk` to the memory card, for example to `ux0:data/`.
 4. In VitaShell, move to the file, press Cross and confirm the installation. After that the VPK can be deleted.
 
-The game needs no extended permissions, so *Enable Unsafe Homebrew* can stay off.
+VitaShell up to 2.02 warns here that the package requests extended permissions. That is a false alarm, it can not read packages
+of the current VitaSDK. The game does not use these permissions and does not need *Enable Unsafe Homebrew*.
 
 Do not start the game yet.
 
